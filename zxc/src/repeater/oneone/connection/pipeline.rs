@@ -28,22 +28,14 @@ impl<T> AddRaw for Roneone<T> {
     }
 }
 
-impl<T> RepeaterBytesToFrame for Roneone<T> {
-    type Frame = OneRequest;
-
-    fn parse_frame(
-        &mut self,
-        buf: BytesMut,
-    ) -> Result<Self::Frame, UpdateMsgError> {
+impl<T> BytesToMsg for Roneone<T> {
+    fn parse_bytes(&mut self, buf: BytesMut) -> Result<(), UpdateMsgError> {
         let mut req = OneRequest::try_from(buf)?;
         http_plz::NormalizerOpts::builder()
             .build()
             .normalize(&mut req);
-        Ok(req)
-    }
-
-    fn frame_to_payload(&mut self, frame: Self::Frame) {
-        self.payload = Some(frame.into_bytes())
+        self.payload = Some(req.into_bytes());
+        Ok(())
     }
 }
 

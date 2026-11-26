@@ -16,7 +16,7 @@ use crate::repeater::prelude::*;
 ///
 /// # Note
 ///
-/// Normalization is only requested from `parse_frame`, which is reached when
+/// Normalization is only requested from `parse_bytes`, which is reached when
 /// `b:update` is true. The write fallback reparses the payload without
 /// normalizing, so `b:update == false` sends the user bytes unchanged.
 fn build_h2_request(
@@ -53,23 +53,16 @@ impl<T> AddRaw for Rh2<T> {
     }
 }
 
-impl<T> RepeaterBytesToFrame for Rh2<T> {
-    type Frame = Request;
-
-    fn parse_frame(
-        &mut self,
-        buf: BytesMut,
-    ) -> Result<Self::Frame, UpdateMsgError> {
-        build_h2_request(buf, self.h2_info.as_ref(), true)
-    }
-
-    fn frame_to_payload(&mut self, frame: Self::Frame) {
+impl<T> BytesToMsg for Rh2<T> {
+    fn parse_bytes(&mut self, buf: BytesMut) -> Result<(), UpdateMsgError> {
+        let frame = build_h2_request(buf, self.h2_info.as_ref(), true)?;
         let payload = frame
             .clone()
             .into_one_rep()
             .into_bytes();
         self.payload = Some(payload);
         self.pending_request = Some(frame);
+        Ok(())
     }
 }
 

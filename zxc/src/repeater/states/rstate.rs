@@ -24,7 +24,7 @@ where
     T: FileBuf
         + ShouldUpdate
         + AddRaw
-        + RepeaterBytesToFrame
+        + BytesToMsg
         + Persist
         + ReadWrite
         + WriteResponse
@@ -43,8 +43,7 @@ where
             Self::ReadFromFile(conn) => read_from_file(conn).await,
             // Converts the buffered bytes into a frame.
             Self::UpdateFrame(mut conn, buf) => {
-                let frame = conn.parse_frame(buf)?;
-                conn.frame_to_payload(frame);
+                conn.parse_bytes(buf)?;
                 Ok(RepeaterState::ReWrite(conn))
             }
             // Persists the payload to disk.

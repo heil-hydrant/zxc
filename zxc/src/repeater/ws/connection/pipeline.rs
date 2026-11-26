@@ -28,13 +28,8 @@ impl<T> AddRaw for RWebSocket<T> {
     }
 }
 
-impl<T> RepeaterBytesToFrame for RWebSocket<T> {
-    type Frame = Message;
-
-    fn parse_frame(
-        &mut self,
-        buf: BytesMut,
-    ) -> Result<Self::Frame, UpdateMsgError> {
+impl<T> BytesToMsg for RWebSocket<T> {
+    fn parse_bytes(&mut self, buf: BytesMut) -> Result<(), UpdateMsgError> {
         let bytes = buf.freeze();
         let msg = if self.is_bin {
             Message::Binary(bytes.clone())
@@ -47,11 +42,8 @@ impl<T> RepeaterBytesToFrame for RWebSocket<T> {
         // TODO: needed ?
         self.is_bin = msg.is_binary();
         self.data = Some(bytes);
-        Ok(msg)
-    }
-
-    fn frame_to_payload(&mut self, payload: Self::Frame) {
-        self.frame = Some(payload);
+        self.frame = Some(msg);
+        Ok(())
     }
 }
 
