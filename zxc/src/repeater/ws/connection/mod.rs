@@ -77,7 +77,7 @@ impl<T> RWebSocket<T> {
     /// `id | role.as_arrow() | size`, with a trailing `| b` for binary frames.
     pub async fn log(&mut self, role: Role) -> Result<(), FileErrorInfo> {
         let (size, is_bin) = match role {
-            Role::Server => (self.data_as_ref().len(), self.is_bin),
+            Role::Server => (self.log_data().len(), self.is_bin),
             Role::Client => (
                 self.response_data().len(),
                 self.frame

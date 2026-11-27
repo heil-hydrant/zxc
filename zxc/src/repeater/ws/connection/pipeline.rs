@@ -47,15 +47,17 @@ impl<T> BytesToMsg for RWebSocket<T> {
     }
 }
 
+impl<T> Rewrite for RWebSocket<T> {
+    // No rewrite for ws, so always return data None
+    fn file_data_and_path(&mut self) -> (&mut File, &[u8], &Path) {
+        panic!("No rewrite for ws");
+    }
+}
+
 impl<T> Persist for RWebSocket<T> {
     #[inline(always)]
     fn should_rewrite(&self) -> bool {
         false
-    }
-
-    // No rewrite for ws, so always return data None
-    fn file_data_and_path(&mut self) -> (&mut File, &[u8], &Path) {
-        panic!("No rewrite for ws");
     }
 
     // Updates the path to `id.wreq` and increments the ID.
@@ -64,13 +66,15 @@ impl<T> Persist for RWebSocket<T> {
             .set_file_name(self.log_id.to_string());
         self.path.set_extension(EXT_WREQ);
     }
+}
 
-    fn data_as_ref(&self) -> &[u8] {
-        self.data.as_ref().unwrap()
+impl<T> Log for RWebSocket<T> {
+    fn path(&self) -> &PathBuf {
+        &self.path
     }
 
-    fn path_as_ref(&self) -> &PathBuf {
-        &self.path
+    fn log_data(&self) -> &[u8] {
+        self.data.as_ref().unwrap()
     }
 }
 

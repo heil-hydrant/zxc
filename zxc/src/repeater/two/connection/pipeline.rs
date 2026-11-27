@@ -66,17 +66,31 @@ impl<T> BytesToMsg for Rh2<T> {
     }
 }
 
+impl<T> Rewrite for Rh2<T> {
+    fn file_data_and_path(&mut self) -> (&mut File, &[u8], &Path) {
+        // safe to unwrap,
+        // since data is set in read_from_file / update frame state
+        (&mut self.file, self.payload.as_ref().unwrap(), self.path.as_path())
+    }
+}
+
 impl<T> Persist for Rh2<T> {
     // If frame was uploaded, then rewrite
     #[inline]
     fn should_rewrite(&self) -> bool {
         self.update
     }
+}
 
-    fn file_data_and_path(&mut self) -> (&mut File, &[u8], &Path) {
+impl<T> Log for Rh2<T> {
+    fn path(&self) -> &PathBuf {
+        &self.path
+    }
+
+    fn log_data(&self) -> &[u8] {
         // safe to unwrap,
         // since data is set in read_from_file / update frame state
-        (&mut self.file, self.payload.as_ref().unwrap(), self.path.as_path())
+        self.payload.as_ref().unwrap()
     }
 }
 

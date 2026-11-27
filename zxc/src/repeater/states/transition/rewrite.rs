@@ -1,9 +1,7 @@
-use std::path::{Path, PathBuf};
-
-use tokio::fs::File;
 use tracing::trace;
 
 use crate::io::*;
+use crate::proxy::{Log, Rewrite};
 
 pub const NEWRITE_HTTP_ERROR: &str = "No new Write for http";
 
@@ -12,20 +10,10 @@ pub const NEWRITE_HTTP_ERROR: &str = "No new Write for http";
 /// Either rewrites the existing file or writes a new one depending on
 /// `should_rewrite`.
 ///
-pub trait Persist {
+pub trait Persist: Rewrite + Log {
     fn should_rewrite(&self) -> bool;
 
-    fn file_data_and_path(&mut self) -> (&mut File, &[u8], &Path);
-
     fn update_path(&mut self) {
-        panic!("{}", NEWRITE_HTTP_ERROR)
-    }
-
-    fn data_as_ref(&self) -> &[u8] {
-        panic!("{}", NEWRITE_HTTP_ERROR)
-    }
-
-    fn path_as_ref(&self) -> &PathBuf {
         panic!("{}", NEWRITE_HTTP_ERROR)
     }
 }
@@ -46,9 +34,8 @@ where
         rewrite_file(file, data, path).await?;
     } else {
         conn.update_path();
-        trace!("newrite| {:?}", conn.path_as_ref());
-        let _ = create_and_write_file(conn.path_as_ref(), conn.data_as_ref())
-            .await?;
+        trace!("newrite| {:?}", conn.path());
+        let _ = create_and_write_file(conn.path(), conn.log_data()).await?;
     }
     Ok(conn)
 }

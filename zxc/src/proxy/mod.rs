@@ -9,7 +9,7 @@ pub use handler_state::handlers::{Http2Error, OneOneRWError};
 pub use handler_state::role::Role;
 pub use handler_state::transition::ReadWrite;
 pub use handler_state::transition::{
-    AddRaw, BytesToMsg, HistoryEnum, UpdateMsgError,
+    AddRaw, BytesToMsg, HistoryEnum, Log, Rewrite, UpdateMsgError,
 };
 pub use server_info::{ServerInfo, ServerInfoJson};
 pub use states::ZStream;
