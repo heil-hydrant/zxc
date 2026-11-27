@@ -5,6 +5,7 @@ use crate::commander::perform_codec_op;
 use crate::interceptor::{
     InterToUI, InterUIOps, InterUImsg, InterceptorError,
 };
+use crate::io::UnixSockError;
 use crate::run::boundary::{
     FromCommander, HandleCommander, HandleUI, NotifyCommander, UiError,
     UiReply,
@@ -62,7 +63,7 @@ impl HandleUI for InterceptorHandler {
             }
 
             InterUIOps::Close => {
-                return Err(InterceptorError::from(UiError::Closed));
+                return Err(UnixSockError::Closed.into());
             }
             InterUIOps::Encode {
                 codec,

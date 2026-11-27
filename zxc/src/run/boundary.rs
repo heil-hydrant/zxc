@@ -98,14 +98,12 @@ impl UiReply {
 
 /// Errors shared by all UI handlers.
 ///
-/// Only `Socket` terminates the UI runner. `NoUI`, `Closed`, and `Message`
-/// are logged and the runner continues.
+/// Only `Socket` terminates the UI runner. `NoUI` and `Message` are logged
+/// and the runner continues.
 #[derive(Debug, Error)]
 pub enum UiError {
     #[error("no UI connected")]
     NoUI,
-    #[error("UI closed")]
-    Closed,
     #[error("UI message error: {0}")]
     Message(#[from] serde_json::Error),
     #[error("ui socket: {0}")]
