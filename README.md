@@ -154,20 +154,24 @@ using their respective aliases.
 * http/1.1, http/2 and websocket support.
 
 ## Prerequisites
-* getfattr (Linux) or xattr (built-in on macOS)
+* getfattr (Linux) or xattr (built-in on macOS), required for request metadata in Vim
 * tmux
-* vim (> 8.2.4684) with the following features
+* vim (>= 8.2.4684) with the following features
   - channel
+  - popupwin
   - terminal
   - timers
-* ffuf
-* sqlmap
-* column (optional for indenting history files)
+* ffuf (optional, used by the Addons window)
+* sqlmap (optional, used by the Addons window)
+* column with `-o` support (optional for indenting history files; macOS needs Homebrew `util-linux`)
+
+If `getfattr`/`xattr` is missing, `make` warns and continues; request metadata
+will not be displayed in Vim.
 
 ### Packages
 Linux (Debian/Ubuntu):
 ```
-attr tmux vim ffuf sqlmap bsdmainutils
+attr tmux vim ffuf sqlmap bsdextrautils
 ```
 
 macOS (Homebrew):
@@ -177,49 +181,59 @@ brew install tmux vim ffuf sqlmap
 
 ## Installation
 ### Requirements
-* cargo msrv 1.91.1
+* cargo msrv 1.100
 * make
 * openssl
 
-#### Packages
+#### CA certificate
 ```
-make openssl
+make ca
 ```
 
 ### Make
 ```
 make
+make install
 ```
-copy the `zxc` binary from ./target/release to $PATH. Install [vim
+`make install` builds the release binary. Copy `target/release/zxc` into a
+directory in `$PATH`, for example `$HOME/.local/bin`. If `CARGO_TARGET_DIR` is
+set, copy `$CARGO_TARGET_DIR/release/zxc` instead. Install [vim
 plugin](#vim-plugin).
 
 ### Manual Installation
 1. Copy config files
 ```
-mkdir $HOME/.config/zxc
-cp ./config/{alias,config.toml,tmux.conf} $HOME/.config/zxc
+mkdir -p "$HOME/.config/zxc"
+cp ./config/alias ./config/config.toml ./config/tmux.conf "$HOME/.config/zxc/"
 ```
 2. Generate private key
 ```
-openssl genrsa -out $HOME/.config/zxc/private.key 2048
+(umask 077 && openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \
+  -out "$HOME/.config/zxc/private.key")
+chmod 600 "$HOME/.config/zxc/private.key"
 ```
 3. Generate CA certificate using ./mkscripts/CA.cnf as CA config.
 ```
-openssl req -x509 -new -nodes -key $HOME/.config/zxc/private.key -sha256 -days 1024 -out $HOME/.config/zxc/zxca.crt -extensions v3_req -config ./mkscripts/CA.cnf
+openssl req -x509 -new -nodes -key "$HOME/.config/zxc/private.key" \
+  -sha256 -days 1024 -out "$HOME/.config/zxc/zxca.crt" \
+  -extensions v3_req -config ./mkscripts/CA.cnf
+chmod 644 "$HOME/.config/zxc/zxca.crt"
 ```
 4. Copy vim config
 ```
-mkdir -p $HOME/.vim/plugin
-cp ./config/example/zxc.vim $HOME/.vim/plugin
+mkdir -p "$HOME/.vim/plugin"
+cp ./config/example/zxc.vim "$HOME/.vim/plugin/zxc.vim"
 ```
 5. Copy filetype plugins (optional)
 ```
-cp -r ./config/example/ftplugin $HOME/.vim
+mkdir -p "$HOME/.vim/ftplugin"
+cp -R ./config/example/ftplugin/. "$HOME/.vim/ftplugin/"
 ```
 6. Build zxc or download from release.
 ```
-cargo b --release
+cargo build --release
 ```
+Then copy `./target/release/zxc` into a directory in `$PATH`.
 ### vim plugin
 Install [zxc.vim][zxc.vim] plugin.
 ```
@@ -239,12 +253,12 @@ zxc
 ### Options
 ```
   -n, --new-name <NEW_NAME>         Session name to create
-  -a, --attach <ATTACH_NAME>        Attach to existing session
-  -l, --listen <LISTEN>             Interface to bind the proxy listener to
+  -a, --attach <ATTACH_NAME>        Session name to attach to
+  -l, --listen <LISTEN>             Interface to bind the proxy listener to [default: 127.0.0.1]
   -p, --port <PORT>                 Proxy port to use [default: 8080]
-  -i, --include <INCLUDED_DOMAINS>  List of domains to proxy
-  -e, --exclude <EXCLUDED_DOMAINS>  List of domains to relay
-      --no-ws                       Relay ws connections
+  -i, --include <INCLUDED_DOMAINS>  List of domains to intercept
+  -e, --exclude <EXCLUDED_DOMAINS>  List of domains to not intercept
+      --no-ws                       Do not intercept WebSocket connections
   -d, --debug                       Debug mode
   -h, --help                        Print help
 ```
@@ -298,8 +312,8 @@ Window is non modifiable and read only.
 
 ### Repeater
 Repeater window is used to repeat requests. The original request is copied to a
-folder named `r-$id` for http and `websocket/r-ws-$id` for websocket within the
-specific history folder.
+folder named `r-<n>` for http and `websocket/r-ws-<n>/scratch.wreq` for
+websocket within the specific history folder, where `<n>` is the next repeater index.
 
 Command             | Description                       | Availability
 :---------          | :---------                        | :---------
@@ -489,6 +503,10 @@ Command             | Description
 WsSendToRepeater    | Send ws request to Repeater
 WsBinary            | Toggle binary frame
 
+Variables           | Description
+:---------          | :---------
+b:is_bin            | Marks frame as binary (`true` for binary, `false` for text).<br>Set when opening binary frames; toggled with `WsBinary`.
+
 ### popup [popup window]
 The popup window can be customised by setting `g:popup_options` with vim's
 `popup_create-arguments` option in users `zxc.vim` file.
@@ -528,8 +546,8 @@ register x is used to store the selected text.
 ![tmux.conf][tmux.conf] is used to set up session aliases. In addition it
 sources user's tmux.conf file from
 1. $HOME/.tmux.conf
-2. $HOME/.config/tmux/tmux.conf
-3. $XDG_CONFIG_HOME/tmux/tmux.conf
+2. $XDG_CONFIG_HOME/tmux/tmux.conf
+3. $HOME/.config/tmux/tmux.conf
 
 If the tmux.conf is in custom location add the location to zxc's tmux.conf file
 in `$HOME/.config/zxc/tmux.conf`
@@ -634,3 +652,13 @@ WriteDebug      | Writes debug info to a file named $window_debug.log in $sessio
 
 ## Contributing
 Feel free to report issues and PR's. Feature requests are most welcome.
+
+[zxc.vim]: https://github.com/hail-hydrant/zxc.vim
+[alias]: https://github.com/hail-hydrant/zxc/blob/main/config/alias
+[config.toml]: https://github.com/hail-hydrant/zxc/blob/main/config/config.toml
+[tmux.conf]: https://github.com/hail-hydrant/zxc/blob/main/config/tmux.conf
+[local_config.toml]: https://github.com/hail-hydrant/zxc/blob/main/config/example/local_config.toml
+[example-zxc]: https://github.com/hail-hydrant/zxc/blob/main/config/example/zxc.vim
+[example-his]: https://github.com/hail-hydrant/zxc/blob/main/config/example/ftplugin/his.vim
+[example-req]: https://github.com/hail-hydrant/zxc/blob/main/config/example/ftplugin/req.vim
+[zxcolor]: https://github.com/hail-hydrant/zxc/blob/main/config/example/zxcolor.vim
