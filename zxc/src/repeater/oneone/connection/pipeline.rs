@@ -10,6 +10,7 @@ use tracing::trace;
 use super::Roneone;
 use crate::io::*;
 use crate::proxy::handler_state::handlers::read_http;
+use crate::proxy::handler_state::transition::UpdateLogExt;
 use crate::proxy::*;
 use crate::repeater::prelude::*;
 
@@ -92,20 +93,12 @@ where
     }
 }
 
-impl<T> WriteResponse for Roneone<T> {
+impl<T> UpdateLogExt for Roneone<T> {
     // rep.res
-    fn update_response_path(&mut self) {
+    fn update_extension(&mut self) {
         self.path
             .set_file_name(REPEATER_HTTP_FILENAME_RES);
     }
-
-    fn response_path(&self) -> &PathBuf {
-        &self.path
-    }
-
-    // safe to unwrap
-    // since, payload set in read state
-    fn response_data(&self) -> &[u8] {
-        self.payload.as_ref().unwrap()
-    }
 }
+
+impl<T> WriteResponse for Roneone<T> {}

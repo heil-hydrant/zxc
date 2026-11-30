@@ -10,6 +10,7 @@ use tracing::trace;
 use super::RWebSocket;
 use crate::file_types::{EXT_WREQ, EXT_WRES};
 use crate::proxy::handler_state::WS_ADD_RAW_PANIC;
+use crate::proxy::handler_state::transition::UpdateLogExt;
 use crate::proxy::*;
 use crate::repeater::prelude::*;
 
@@ -115,18 +116,16 @@ where
     }
 }
 
-impl<T> WriteResponse for RWebSocket<T> {
+impl<T> UpdateLogExt for RWebSocket<T> {
     // filename: log_id.wres
-    fn update_response_path(&mut self) {
+    fn update_extension(&mut self) {
         self.path
             .set_file_name(self.log_id.to_string());
         self.path.set_extension(EXT_WRES);
     }
+}
 
-    fn response_path(&self) -> &PathBuf {
-        &self.path
-    }
-
+impl<T> WriteResponse for RWebSocket<T> {
     fn response_data(&self) -> &[u8] {
         // safe to unwrap
         match self.frame.as_ref().unwrap() {
