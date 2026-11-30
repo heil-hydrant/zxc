@@ -2,8 +2,8 @@ use std::io::{Error, ErrorKind, IoSlice};
 use std::time::Duration;
 
 use header_plz::abnf::LF;
-use tokio::fs::File;
-use tokio::io::AsyncWriteExt;
+use tokio::fs::{File, OpenOptions};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 use tokio::select;
 use tokio::time::{interval_at, Instant};
@@ -15,6 +15,7 @@ use crate::io::*;
 use crate::run::boundary::*;
 
 const LIMIT: usize = 100;
+const MAX_DURATION: Duration = Duration::from_secs(10);
 
 // `writev(2)` rejects more than `IOV_MAX` slices with `EINVAL`
 // (1024 on Linux and macOS).
@@ -24,9 +25,21 @@ const IOV_MAX: usize = 1024;
 impl CloseAction for HistoryHandler {
     async fn close_action(&mut self) -> Result<(), Error> {
         if !self.ui_storage.is_empty() {
-            let mut file = File::create_new(crate::core::HISTORY_STATE_FILE).await?;
+            let mut file = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(crate::core::HISTORY_STATE_FILE)
+                .await?;
             write_history_state(&mut file, &self.ui_storage).await?;
         }
+        Ok(())
+    }
+}
+
+impl HistoryHandler {
+    pub(super) async fn spill_to_disk(&mut self) -> Result<(), Error> {
+        self.close_action().await?;
+        self.ui_storage.clear();
         Ok(())
     }
 }
@@ -66,26 +79,48 @@ impl FlushStorage for HistoryHandler {
         &mut self,
         stream: &mut UnixStream,
     ) -> Result<(), UnixSockError> {
-        let mut send: Vec<IoSlice<'_>> =
-            Vec::with_capacity(self.ui_storage.len() * 3);
-
-        self.ui_storage.iter().for_each(|data| {
-            send.push(IoSlice::new(DEFAULT_ID.as_bytes()));
-            send.push(IoSlice::new(data.as_bytes()));
-            send.push(IoSlice::new(CLOSE_SQUARE_BRACKET.as_bytes()));
-        });
-
-        // Stay within `IOV_MAX` and end each chunk on a whole 3-slice
-        // frame so a failed chunk cannot leave a truncated envelope.
-        let chunk_size = IOV_MAX - IOV_MAX % 3;
-        for chunk in send.chunks_mut(chunk_size) {
-            let _ = unix_write_vec_and_flush(stream, chunk)
-                .await
-                .map_err(UnixSockError::Write)?;
+        if let Ok(file) = File::open(crate::core::HISTORY_STATE_FILE).await {
+            let mut lines = BufReader::new(file).lines();
+            let mut spilled = Vec::new();
+            while let Ok(Some(line)) = lines.next_line().await {
+                if !line.is_empty() {
+                    spilled.push(line);
+                }
+            }
+            flush_entries(stream, &spilled).await?;
+            let _ = tokio::fs::remove_file(crate::core::HISTORY_STATE_FILE).await;
         }
+        flush_entries(stream, &self.ui_storage).await?;
         self.ui_storage.clear();
         Ok(())
     }
+}
+
+async fn flush_entries(
+    stream: &mut UnixStream,
+    entries: &[String],
+) -> Result<(), UnixSockError> {
+    if entries.is_empty() {
+        return Ok(());
+    }
+    let mut send: Vec<IoSlice<'_>> =
+        Vec::with_capacity(entries.len() * 3);
+
+    entries.iter().for_each(|data| {
+        send.push(IoSlice::new(DEFAULT_ID.as_bytes()));
+        send.push(IoSlice::new(data.as_bytes()));
+        send.push(IoSlice::new(CLOSE_SQUARE_BRACKET.as_bytes()));
+    });
+
+    // Stay within `IOV_MAX` and end each chunk on a whole 3-slice
+    // frame so a failed chunk cannot leave a truncated envelope.
+    let chunk_size = IOV_MAX - IOV_MAX % 3;
+    for chunk in send.chunks_mut(chunk_size) {
+        let _ = unix_write_vec_and_flush(stream, chunk)
+            .await
+            .map_err(UnixSockError::Write)?;
+    }
+    Ok(())
 }
 
 // Buffers commander messages and releases them on a timer.
@@ -121,8 +156,10 @@ impl FromCommander for HistoryHandler {
                 }
                 _ = interval.tick() => {
                     if self.msg_storage.is_empty() {
-                        curr_duration += duration;
-                        interval = interval_at(Instant::now() + curr_duration, curr_duration);
+                        if curr_duration < MAX_DURATION {
+                            curr_duration = (curr_duration + duration).min(MAX_DURATION);
+                            interval = interval_at(Instant::now() + curr_duration, curr_duration);
+                        }
                     } else {
                         trace!("tick: {}", self.msg_storage.len());
                         return Some(self.msg_storage.len());

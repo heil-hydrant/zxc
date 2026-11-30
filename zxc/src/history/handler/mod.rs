@@ -19,6 +19,8 @@ const WS_HISTORY: &str = "ws_history";
 const WS_REMOVE: &str = "ws_remove";
 
 // History Manager - handles history side of proxy
+const MAX_UI_STORAGE: usize = 5_000;
+
 #[derive(Buffer, NotifyCommander)]
 pub struct HistoryHandler {
     buf: BytesMut,
@@ -81,6 +83,12 @@ impl HistoryHandler {
                     Err(e) => error!("history| {}", e),
                 }
             }
+        }
+        if !with_sock
+            && self.ui_storage.len() >= MAX_UI_STORAGE
+            && let Err(e) = self.spill_to_disk().await
+        {
+            error!("history spill| {}", e);
         }
         if with_sock {
             return Ok(UiReply::Flush);
