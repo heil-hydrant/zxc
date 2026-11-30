@@ -24,6 +24,8 @@ pub enum RepeaterError {
     NoExtension(PathBuf),
     #[error("unknown repeater file extension: {0}")]
     UnknownExtension(PathBuf),
+    #[error("repeater send timed out")]
+    SendTimeout,
 
     // ----- UI -----
     #[error(transparent)]
@@ -72,6 +74,8 @@ pub enum RepeaterError {
     // wrong scode
     #[error("unexpected websocket status code: {0}")]
     WsWrongScode(u16),
+    #[error("missing websocket handshake response")]
+    WsNoResponse,
 
     // Build
     #[error(transparent)]

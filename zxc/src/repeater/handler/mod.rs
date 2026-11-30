@@ -2,12 +2,14 @@ mod impl_boundary;
 
 use std::fmt::Debug;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use bytes::BytesMut;
 use serde_json::{Value, json};
 use tokio::net::UnixStream;
 use tokio::sync::mpsc::{Receiver, Sender};
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 use tokio_rustls::TlsConnector;
 use tracing::trace;
 use zxc_derive::{Buffer, CloseAction, FlushStorage, NotifyCommander};
@@ -24,6 +26,8 @@ use crate::run::boundary::{
     UiReply,
 };
 
+const SEND_TIMEOUT: Duration = Duration::from_secs(30);
+
 // Handler for Repeater side of the PROXY
 #[derive(Buffer, FlushStorage, CloseAction, NotifyCommander)]
 pub struct RepeaterHandler {
@@ -31,11 +35,31 @@ pub struct RepeaterHandler {
     tls_connector: Arc<TlsConnector>,
     ws_handles: Vec<RepeaterWsHandle>,
     ws_index: usize,
+    ws_tracker: TaskTracker,
+    ws_token: CancellationToken,
     from_commander: Receiver<ForwardInfo>,
     to_commander: Sender<ForwardInfo>,
 }
 
 impl RepeaterHandler {
+    async fn send_request(
+        &self,
+        info: SendInfo,
+    ) -> Result<Option<BytesMut>, RepeaterError> {
+        match self.establish_conn(info).await? {
+            RepeaterConnState::HandleTcp(conn) => {
+                Ok(handle_http(conn).await?.get_payload())
+            }
+            RepeaterConnState::HandleTls(conn) => {
+                Ok(handle_http(conn).await?.get_payload())
+            }
+            RepeaterConnState::HandleH2(conn) => {
+                Ok(handle_h2(conn).await?.get_payload())
+            }
+            _ => unreachable!(),
+        }
+    }
+
     #[inline(always)]
     pub fn new(
         tls_connector: Arc<TlsConnector>,
@@ -47,6 +71,8 @@ impl RepeaterHandler {
             tls_connector,
             ws_handles: vec![],
             ws_index: 1,
+            ws_tracker: TaskTracker::new(),
+            ws_token: CancellationToken::new(),
             from_commander,
             to_commander,
         }
@@ -134,22 +160,10 @@ impl RepeaterHandler {
             Operation::Send(info) => {
                 let start_time = Instant::now();
 
-                let response_data = match self.establish_conn(info).await? {
-                    RepeaterConnState::HandleTcp(conn) => {
-                        let mut hconn = handle_http(conn).await?;
-                        hconn.get_payload()
-                    }
-                    RepeaterConnState::HandleTls(conn) => {
-                        let mut hconn = handle_http(conn).await?;
-                        hconn.get_payload()
-                    }
-                    RepeaterConnState::HandleH2(conn) => {
-                        let mut hconn = handle_h2(conn).await?;
-                        hconn.get_payload()
-                    }
-
-                    _ => unreachable!(),
-                };
+                let response_data =
+                    tokio::time::timeout(SEND_TIMEOUT, self.send_request(info))
+                        .await
+                        .map_err(|_| RepeaterError::SendTimeout)??;
 
                 let size = response_data
                     .as_ref()
@@ -172,10 +186,22 @@ impl RepeaterHandler {
             Operation::WsEstablish(info) => {
                 let handle = match self.establish_conn(info).await? {
                     RepeaterConnState::HandleTcp(conn) => {
-                        spawn_repeater_ws(conn, self.ws_index).await
+                        spawn_repeater_ws(
+                            conn,
+                            self.ws_index,
+                            &self.ws_tracker,
+                            self.ws_token.clone(),
+                        )
+                        .await
                     }
                     RepeaterConnState::HandleTls(conn) => {
-                        spawn_repeater_ws(conn, self.ws_index).await
+                        spawn_repeater_ws(
+                            conn,
+                            self.ws_index,
+                            &self.ws_tracker,
+                            self.ws_token.clone(),
+                        )
+                        .await
                     }
                     RepeaterConnState::HandleH2(_) => {
                         return Err(RepeaterError::H2WsUnsupported);
@@ -237,5 +263,12 @@ impl RepeaterHandler {
 impl Debug for RepeaterHandler {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "repeater")
+    }
+}
+
+impl Drop for RepeaterHandler {
+    fn drop(&mut self) {
+        self.ws_token.cancel();
+        self.ws_tracker.close();
     }
 }

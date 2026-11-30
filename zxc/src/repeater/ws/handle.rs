@@ -122,12 +122,16 @@ fn parse_scheme_host<'a>(
 pub async fn spawn_repeater_ws<T>(
     conn: RepeaterConn<T>,
     index: usize,
+    tracker: &tokio_util::task::TaskTracker,
+    token: tokio_util::sync::CancellationToken,
 ) -> Result<RepeaterWsHandle, RepeaterError>
 where
     T: AsyncWriteExt + AsyncReadExt + Unpin + Send + 'static,
 {
     let mut http_conn = handle_http(conn).await?;
-    let response = http_conn.get_payload().unwrap();
+    let response = http_conn
+        .get_payload()
+        .ok_or(RepeaterError::WsNoResponse)?;
     let scode = OneResponseLine::try_build_infoline(response)?
         .status()?
         .into();
@@ -136,12 +140,16 @@ where
             let span = span!(Level::INFO, "repeater_ws", index);
             let (tx, rx) = mpsc::channel::<RepeaterWsMsg>(1);
             let rws = http_conn.into_rws(rx).await?;
-            let task = tokio::spawn(async move {
-                if let Err(e) = repeater_handle_ws(rws)
-                    .instrument(span)
-                    .await
-                {
-                    error!("ws handle| {:?}", e);
+            let task = tracker.spawn(async move {
+                tokio::select! {
+                    _ = token.cancelled() => {
+                        trace!("repeater_ws cancelled");
+                    }
+                    res = repeater_handle_ws(rws).instrument(span) => {
+                        if let Err(e) = res {
+                            error!("ws handle| {:?}", e);
+                        }
+                    }
                 }
             });
             let handle = RepeaterWsHandle::new(index, tx, task);
