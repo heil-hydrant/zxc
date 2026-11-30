@@ -34,19 +34,15 @@ pub struct ProxyArgs {
         value_parser = NonEmptyStringValueParser::new()
     )]
     pub excluded_domains: Option<Vec<String>>,
-    /// Relay ws connections
+    /// Do not intercept WebSocket connections
     #[arg(long = "no-ws", action = clap::ArgAction::SetTrue)]
     pub no_ws: Option<bool>,
 }
 
 impl ProxyArgs {
-    pub fn sanitize(mut self) -> Option<ProxyArgs> {
-        if self.port == Some(8080) {
-            self.port = None;
-        }
-        if self.listen == Some(crate::core::constants::DEFAULT_LISTEN) {
-            self.listen = None;
-        }
+    /// Normalizes the proxy arguments without discarding explicitly
+    /// provided defaults.
+    pub fn normalize(mut self) -> Option<ProxyArgs> {
         if self.no_ws == Some(false) {
             self.no_ws.take();
         }
@@ -62,6 +58,18 @@ impl ProxyArgs {
         } else {
             None
         }
+    }
+
+    /// Drops default listen/port so they are not written to the local
+    /// config.
+    pub fn sanitize(mut self) -> Option<ProxyArgs> {
+        if self.port == Some(crate::core::constants::DEFAULT_PORT) {
+            self.port = None;
+        }
+        if self.listen == Some(crate::core::constants::DEFAULT_LISTEN) {
+            self.listen = None;
+        }
+        self.normalize()
     }
 }
 
@@ -179,6 +187,24 @@ pub mod tests {
         } else {
             panic!()
         }
+    }
+
+    #[test]
+    fn test_proxyargs_normalize_keeps_default_port() {
+        let proxy = ProxyArgs {
+            port: Some(crate::core::constants::DEFAULT_PORT),
+            ..Default::default()
+        };
+        assert_eq!(proxy.clone().normalize(), Some(proxy));
+    }
+
+    #[test]
+    fn test_proxyargs_normalize_keeps_default_listen() {
+        let proxy = ProxyArgs {
+            listen: Some(crate::core::constants::DEFAULT_LISTEN),
+            ..Default::default()
+        };
+        assert_eq!(proxy.clone().normalize(), Some(proxy));
     }
 
     // ---- Add

@@ -53,22 +53,23 @@ async fn run() -> Result<(), MainError> {
 
     std::env::set_current_dir(&session_name).map_err(MainError::CurrentDir)?;
 
-    let port: u16 = args
-        .proxy_args
-        .as_mut()
-        .and_then(|proxy_arg| proxy_arg.port.take())
-        .unwrap_or(8080);
+    let local_config = match args.proxy_args.take() {
+        Some(proxy_args) => config::write_local_config(attach, proxy_args),
+        None if attach => config::parse_local_config()
+            .ok()
+            .and_then(|c| c.sanitize()),
+        None => None,
+    };
 
-    let listen = args
-        .proxy_args
-        .as_mut()
-        .and_then(|proxy_arg| proxy_arg.listen.take())
+    let port: u16 = local_config
+        .as_ref()
+        .and_then(|c| c.port)
+        .unwrap_or(DEFAULT_PORT);
+
+    let listen = local_config
+        .as_ref()
+        .and_then(|c| c.listen)
         .unwrap_or(DEFAULT_LISTEN);
-
-    let local_config = args
-        .proxy_args
-        .take()
-        .and_then(|proxy_args| config::write_local_config(attach, proxy_args));
 
     let addr = std::net::SocketAddr::new(listen, port);
     let proxy_listener = tokio::net::TcpListener::bind(addr)

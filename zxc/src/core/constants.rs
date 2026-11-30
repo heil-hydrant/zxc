@@ -1,6 +1,7 @@
 use std::net::IpAddr;
 
 pub const DEFAULT_LISTEN: IpAddr = IpAddr::V4(std::net::Ipv4Addr::LOCALHOST);
+pub const DEFAULT_PORT: u16 = 8080;
 
 pub const CAPACITY_2MB: usize = 65536 * 32;
 

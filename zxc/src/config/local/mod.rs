@@ -20,8 +20,9 @@ pub struct CliArgs {
 }
 
 impl CliArgs {
-    /// Sanitizes the proxy arguments and drops the args when nothing is
-    /// set.
+    /// Normalizes the proxy arguments and drops the args when nothing is
+    /// set. Explicit `listen`/`port` defaults are preserved so they can
+    /// override a stored local config on attach.
     ///
     /// `session_args` needs no sanitizing: `session_args.new_name` and
     /// `session_args.attach_name` are mutually exclusive and are checked
@@ -30,7 +31,7 @@ impl CliArgs {
         self.proxy_args = self
             .proxy_args
             .take()
-            .and_then(|proxy_args| proxy_args.sanitize());
+            .and_then(|proxy_args| proxy_args.normalize());
 
         if self.debug
             || self.session_args.is_some()
@@ -101,6 +102,24 @@ mod tests {
             ..Default::default()
         };
         assert!(args.sanitize().is_some());
+    }
+
+    #[test]
+    fn test_sanitize_keeps_explicit_default_listen_and_port() {
+        let proxy = ProxyArgs {
+            listen: Some(crate::core::constants::DEFAULT_LISTEN),
+            port: Some(crate::core::constants::DEFAULT_PORT),
+            ..Default::default()
+        };
+        let args = CliArgs {
+            proxy_args: Some(proxy.clone()),
+            ..Default::default()
+        };
+        assert_eq!(
+            args.sanitize()
+                .and_then(|args| args.proxy_args),
+            Some(proxy)
+        );
     }
 
     #[test]
