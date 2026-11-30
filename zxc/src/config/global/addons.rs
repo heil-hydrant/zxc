@@ -1,8 +1,21 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+
+fn deserialize_prefix<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let s = String::deserialize(deserializer)?;
+    if s.ends_with('-') {
+        Ok(s)
+    } else {
+        Ok(format!("{s}-"))
+    }
+}
 
 #[cfg_attr(any(test, debug_assertions), derive(PartialEq))]
 #[derive(Deserialize, Serialize, Debug)]
 pub struct Addon {
+    #[serde(deserialize_with = "deserialize_prefix")]
     pub prefix: String,
     request_flag: String,
     http_flag: Option<String>,
@@ -123,5 +136,29 @@ pub mod tests {
         let addon = build_addon("x-", "-r", None, None, None, Some("--batch"));
         let cmd = addon.build_cmd("tool", "file", false, true);
         assert_eq!(cmd, "tool -r file --batch");
+    }
+
+    #[test]
+    fn test_deserialize_prefix_appends_dash() {
+        let addon: Addon = toml::from_str(
+            r#"
+            prefix = "z"
+            request_flag = "-r"
+            "#,
+        )
+        .unwrap();
+        assert_eq!(addon.prefix, "z-");
+    }
+
+    #[test]
+    fn test_deserialize_prefix_preserves_existing_dash() {
+        let addon: Addon = toml::from_str(
+            r#"
+            prefix = "q-"
+            request_flag = "-r"
+            "#,
+        )
+        .unwrap();
+        assert_eq!(addon.prefix, "q-");
     }
 }
