@@ -1,4 +1,5 @@
-use std::{io::Error, path::PathBuf};
+use std::io::Error;
+use std::path::{Path, PathBuf};
 
 use crate::MainError;
 
@@ -55,7 +56,13 @@ pub(super) fn validate_session_name(name: &str) -> Result<(), MainError> {
 }
 
 pub fn get_largest_file_index() -> Result<usize, Error> {
-    Ok(std::fs::read_dir("history")?
+    get_largest_file_index_in("history")
+}
+
+fn get_largest_file_index_in(
+    history: impl AsRef<Path>,
+) -> Result<usize, Error> {
+    Ok(std::fs::read_dir(history)?
         .filter_map(|entry| {
             let path = entry.ok()?.path();
             if path.is_dir() {
@@ -127,17 +134,15 @@ mod tests {
 
     #[test]
     fn test_get_largest_file_index() -> Result<(), Error> {
-        let path = PathBuf::from("/tmp/zxc_test");
-        std::env::set_current_dir(&path)?;
-        let result = get_largest_file_index()?;
-        assert_eq!(result, 10);
+        let fixture =
+            crate::test_support::TestDir::with_history("session_index")?;
+        let history = fixture.history();
+        assert_eq!(get_largest_file_index_in(&history)?, 10);
 
         for i in 11..20 {
-            let path = path.join(format!("history/{}", i));
-            std::fs::create_dir(&path)?;
+            std::fs::create_dir(history.join(i.to_string()))?;
         }
-        let result = get_largest_file_index()?;
-        assert_eq!(result, 19);
+        assert_eq!(get_largest_file_index_in(&history)?, 19);
         Ok(())
     }
 }

@@ -14,6 +14,8 @@ mod proxy;
 mod repeater;
 mod run;
 mod session;
+#[cfg(test)]
+mod test_support;
 mod tmux;
 
 pub use core::constants::*;

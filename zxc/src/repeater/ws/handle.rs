@@ -47,7 +47,8 @@ pub async fn build_repeater_dest_ws(
     let id = info
         .file
         .components()
-        .nth(2)
+        .skip_while(|c| c.as_os_str() != "history")
+        .nth(1)
         .ok_or_else(|| {
             RWsBuildError::NotEnoughComponents(
                 dst.to_string_lossy().to_string(),

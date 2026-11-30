@@ -95,16 +95,10 @@ async fn build_addon_dest(
     prefix: &str,
     src_file: &Path,
 ) -> Result<PathBuf, DirError> {
-    let mut path = src_file.to_path_buf();
-
-    if path.components().count() < 3 {
-        return Err(DirError::NoTop(src_file.to_string_lossy().to_string()));
-    }
-
-    // Pop `component_count - 3` components to reach `./history/1`.
-    for _ in 0..(path.components().count() - 3) {
-        path.pop();
-    }
+    // The session directory is the source file's parent, for example
+    // `./history/1` for `./history/1/1.req` or `./history/1/r-1/rep.req`.
+    let mut path = session_dir(src_file)
+        .ok_or_else(|| DirError::NoTop(src_file.to_string_lossy().to_string()))?;
     trace!("top| {}", &path.to_string_lossy());
     path.push(ADDONS);
     if let Err(e) = tokio::fs::create_dir(&path).await
@@ -121,19 +115,17 @@ async fn build_addon_dest(
 
 #[cfg(test)]
 pub mod tests {
-    use std::env::set_current_dir;
-    use std::error::Error;
-    use std::path::PathBuf;
 
     use super::*;
 
     #[tokio::test]
-    async fn test_zz_incremental_file_last() -> Result<(), Box<dyn Error>> {
-        let test_dir = PathBuf::from("/tmp/zxc_test");
-        set_current_dir(&test_dir)?;
+    async fn test_build_addon_dest()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let fixture =
+            crate::test_support::TestDir::with_history("addons_handler")?;
 
         let prefixes = [("q-", "sqlmap"), ("z-", "ffuf")];
-        let mut path = PathBuf::from("./history/");
+        let mut path = fixture.history();
 
         for i in 1..11 {
             path.push(i.to_string());
@@ -142,10 +134,8 @@ pub mod tests {
 
             for (prefix, name) in &prefixes {
                 let result = build_addon_dest(prefix, &path).await?;
-                let verify = PathBuf::from(format!(
-                    "./history/{}/addons/{}{}.req",
-                    i,
-                    prefix,
+                let verify = fixture.path().join(format!(
+                    "history/{i}/addons/{prefix}{}.req",
                     i + 1
                 ));
                 assert_eq!(

@@ -68,6 +68,8 @@ fn set_h2_attr_sync(
 
 #[cfg(test)]
 mod tests {
+    use crate::test_support::TestDir;
+
     use super::*;
 
     fn server_info() -> ServerInfoJson {
@@ -80,9 +82,8 @@ mod tests {
 
     #[tokio::test]
     async fn test_set_attr() {
-        let path = std::env::temp_dir()
-            .join(format!("zxc_set_attr_{}.req", std::process::id()));
-        let _ = std::fs::remove_file(&path);
+        let fixture = TestDir::new("file_attr_set");
+        let path = fixture.path().join("request.req");
         std::fs::File::create(&path).unwrap();
 
         let info = server_info();
@@ -92,20 +93,20 @@ mod tests {
             xattr::get(&path, XATTR_HOST).unwrap(),
             Some(b"example.com:443".to_vec())
         );
-        assert_eq!(xattr::get(&path, XATTR_HTTP).unwrap(), None);
+        assert_eq!(
+            xattr::get(&path, XATTR_HTTP).unwrap(),
+            None
+        );
         assert_eq!(
             xattr::get(&path, XATTR_SNI).unwrap(),
             Some(b"example.com".to_vec())
         );
-
-        std::fs::remove_file(&path).unwrap();
     }
 
     #[tokio::test]
     async fn test_set_h2_attr() {
-        let path = std::env::temp_dir()
-            .join(format!("zxc_set_h2_attr_{}.req", std::process::id()));
-        let _ = std::fs::remove_file(&path);
+        let fixture = TestDir::new("file_attr_h2");
+        let path = fixture.path().join("request.req");
         std::fs::File::create(&path).unwrap();
 
         let info = H2Info::new(
@@ -132,15 +133,12 @@ mod tests {
             xattr::get(&path, XATTR_H2_SCHEME).unwrap(),
             Some(b"https".to_vec())
         );
-
-        std::fs::remove_file(&path).unwrap();
     }
 
     #[tokio::test]
     async fn test_set_h2_attr_without_pseudo_headers() {
-        let path = std::env::temp_dir()
-            .join(format!("zxc_set_h2_attr_empty_{}.req", std::process::id()));
-        let _ = std::fs::remove_file(&path);
+        let fixture = TestDir::new("file_attr_h2_no_pseudo");
+        let path = fixture.path().join("request.req");
         std::fs::File::create(&path).unwrap();
 
         set_h2_attr(&path, server_info(), None)
@@ -157,15 +155,12 @@ mod tests {
         );
         assert_eq!(xattr::get(&path, XATTR_AUTHORITY).unwrap(), None);
         assert_eq!(xattr::get(&path, XATTR_H2_SCHEME).unwrap(), None);
-
-        std::fs::remove_file(&path).unwrap();
     }
 
     #[tokio::test]
     async fn test_set_h2_attr_preserves_empty_fields() {
-        let path = std::env::temp_dir()
-            .join(format!("zxc_set_h2_attr_empty_{}.req", std::process::id()));
-        let _ = std::fs::remove_file(&path);
+        let fixture = TestDir::new("file_attr_h2_empty");
+        let path = fixture.path().join("request.req");
         std::fs::File::create(&path).unwrap();
 
         let info = H2Info::new(Some(String::new()), Some(String::new()));
@@ -189,7 +184,5 @@ mod tests {
             xattr::get(&path, XATTR_H2_SCHEME).unwrap(),
             Some(Vec::new())
         );
-
-        std::fs::remove_file(&path).unwrap();
     }
 }

@@ -1,5 +1,5 @@
 use std::io::Error;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use thiserror::Error;
 
@@ -57,18 +57,38 @@ where
     Ok(id)
 }
 
+/// Returns the session directory that contains `path`, for example
+/// `./history/1` for `./history/1/r-1/rep.req`.
+pub fn session_dir(path: &Path) -> Option<PathBuf> {
+    let mut prefix = PathBuf::new();
+    let mut components = path.components();
+
+    while let Some(component) = components.next() {
+        prefix.push(component.as_os_str());
+        if component.as_os_str() == "history" {
+            let session = components.next()?;
+            prefix.push(session.as_os_str());
+            return Some(prefix);
+        }
+    }
+
+    None
+}
+
 #[cfg(test)]
 pub mod tests {
 
-    use std::path::PathBuf;
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use tokio::fs::{create_dir, write};
+
+    use crate::test_support::TestDir;
 
     use super::*;
 
     #[tokio::test]
     async fn test_incremental_dir() -> Result<(), Box<dyn std::error::Error>> {
+        let fixture = TestDir::with_history("inc_dir")?;
         let prefix = "r-";
-        let mut path = PathBuf::from("/tmp/zxc_test/history/");
+        let mut path = fixture.history();
         for i in 1..11 {
             path.push(i.to_string());
             let next = incremental(&path, prefix, true).await?;
@@ -81,10 +101,11 @@ pub mod tests {
     #[tokio::test]
     async fn test_incremental_file() -> Result<(), Box<dyn std::error::Error>>
     {
+        let fixture = TestDir::with_history("inc_dir_file")?;
         let sqlmap_prefix = "q-";
         let ffuf_prefix = "z-";
         let addons = "addons";
-        let mut path = PathBuf::from("/tmp/zxc_test/history/");
+        let mut path = fixture.history();
         for i in 1..11 {
             path.push(i.to_string());
             path.push(addons);
@@ -101,27 +122,32 @@ pub mod tests {
     #[tokio::test]
     async fn test_incremental_strict_prefix_and_entry_kind()
     -> Result<(), Box<dyn std::error::Error>> {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)?
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!(
-            "zxc_inc_dir_{}_{}",
-            std::process::id(),
-            nanos
-        ));
-        tokio::fs::create_dir_all(&dir).await?;
+        let fixture = TestDir::new("inc_dir_strict");
+        let dir = fixture.path();
 
-        tokio::fs::create_dir(dir.join("r-2")).await?;
-        tokio::fs::create_dir(dir.join("x-r-9")).await?;
-        tokio::fs::write(dir.join("r-5.req"), b"").await?;
-        assert_eq!(incremental(&dir, "r-", true).await?, 3);
+        create_dir(dir.join("r-2")).await?;
+        create_dir(dir.join("x-r-9")).await?;
+        write(dir.join("r-5.req"), b"").await?;
+        assert_eq!(incremental(dir, "r-", true).await?, 3);
 
-        tokio::fs::write(dir.join("q-3.req"), b"").await?;
-        tokio::fs::write(dir.join("x-q-8.req"), b"").await?;
-        tokio::fs::create_dir(dir.join("q-9")).await?;
-        assert_eq!(incremental(&dir, "q-", false).await?, 4);
+        write(dir.join("q-3.req"), b"").await?;
+        write(dir.join("x-q-8.req"), b"").await?;
+        create_dir(dir.join("q-9")).await?;
+        assert_eq!(incremental(dir, "q-", false).await?, 4);
 
-        tokio::fs::remove_dir_all(&dir).await?;
         Ok(())
+    }
+
+    #[test]
+    fn test_session_dir() {
+        assert_eq!(
+            session_dir(Path::new("./history/1/1.req")),
+            Some(PathBuf::from("./history/1"))
+        );
+        assert_eq!(
+            session_dir(Path::new("/tmp/zxc/history/1/r-1/rep.req")),
+            Some(PathBuf::from("/tmp/zxc/history/1"))
+        );
+        assert_eq!(session_dir(Path::new("./other/1.req")), None);
     }
 }

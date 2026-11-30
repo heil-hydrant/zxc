@@ -9,19 +9,18 @@ pub const REPEATER_HTTP_FILENAME_REQ: &str = "rep.req";
 pub const REPEATER_HTTP_FILENAME_RES: &str = "rep.res";
 pub const REPEATER_WS_SCRATCH_FILENAME: &str = "scratch.wreq";
 
-const REPEATER_HTTP_BUILD_INFO: (usize, &str, &str) =
-    (3, "r-", REPEATER_HTTP_FILENAME_REQ);
+const REPEATER_HTTP_BUILD_INFO: (&str, &str) =
+    ("r-", REPEATER_HTTP_FILENAME_REQ);
 
-const REPEATER_WS_BUILD_INFO: (usize, &str, &str) =
-    (4, "r-ws-", REPEATER_WS_SCRATCH_FILENAME);
+const REPEATER_WS_BUILD_INFO: (&str, &str) =
+    ("r-ws-", REPEATER_WS_SCRATCH_FILENAME);
 
 /// Builds the repeater destination path and copies the source file into it.
 pub async fn build_repeater_dest(
     src_file: &PathBuf,
     extension: &str,
 ) -> Result<PathBuf, DirError> {
-    let mut path = src_file.clone();
-    let (threshold, prefix, dest_filename) = match extension {
+    let (prefix, dest_filename) = match extension {
         EXT_REQ => REPEATER_HTTP_BUILD_INFO,
         EXT_WREQ => REPEATER_WS_BUILD_INFO,
         _ => {
@@ -31,16 +30,13 @@ pub async fn build_repeater_dest(
         }
     };
 
-    //  Check that the path has at least `threshold` components,
-    //  for example `./history/1/1.req` or `./history/1/websocket/1.wreq`.
-    if path.components().count() < threshold {
-        return Err(DirError::NoTop(src_file.to_string_lossy().to_string()));
-    }
-
-    // Pop components until `components - threshold` remain to get the top
-    // directory, for example `./history/1`.
-    for _ in 0..(path.components().count() - threshold) {
-        path.pop();
+    // The destination root is the session directory, for example
+    // `./history/1` for `./history/1/1.req`, or
+    // `./history/1/websocket` for `./history/1/websocket/1.wreq`.
+    let mut path = session_dir(src_file)
+        .ok_or_else(|| DirError::NoTop(src_file.to_string_lossy().to_string()))?;
+    if extension == EXT_WREQ {
+        path.push("websocket");
     }
     trace!("top| {}", &path.to_string_lossy());
 
@@ -71,22 +67,22 @@ pub async fn build_repeater_dest(
 
 #[cfg(test)]
 mod tests {
-    use std::env::set_current_dir;
     use std::error::Error;
-    use std::path::PathBuf;
+
+    use crate::test_support::TestDir;
 
     use super::*;
 
     #[tokio::test]
     async fn build_http_dir_test() -> Result<(), Box<dyn Error>> {
-        let path = PathBuf::from("/tmp/zxc_test");
-        set_current_dir(&path)?;
+        let fixture = TestDir::with_history("file_builder_http")?;
+        let root = fixture.path();
 
         for i in 1..10 {
-            let path = PathBuf::from(format!("./history/{i}/{i}.req"));
+            let path = root.join(format!("history/{i}/{i}.req"));
             let dest = build_repeater_dest(&path, "req").await?;
             let verify =
-                PathBuf::from(format!("./history/{i}/r-{}/rep.req", i + 1));
+                root.join(format!("history/{i}/r-{}/rep.req", i + 1));
             assert_eq!(&verify, &dest);
         }
 
@@ -95,15 +91,15 @@ mod tests {
 
     #[tokio::test]
     async fn build_ws_dir_test() -> Result<(), Box<dyn Error>> {
-        let path = PathBuf::from("/tmp/zxc_test");
-        set_current_dir(&path)?;
+        let fixture = TestDir::with_history("file_builder_ws")?;
+        let root = fixture.path();
 
         for i in 1..10 {
             let path =
-                PathBuf::from(format!("./history/{i}/websocket/{i}.wreq"));
+                root.join(format!("history/{i}/websocket/{i}.wreq"));
             let dest = build_repeater_dest(&path, "wreq").await?;
-            let verify = PathBuf::from(format!(
-                "./history/{i}/websocket/r-ws-{}/scratch.wreq",
+            let verify = root.join(format!(
+                "history/{i}/websocket/r-ws-{}/scratch.wreq",
                 i + 1
             ));
             assert_eq!(&verify, &dest);
