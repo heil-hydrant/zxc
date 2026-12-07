@@ -7,7 +7,3 @@ members = ["zxc" ,"zxc-derive" ]
 # lto = true
 # codegen-units = 1
 # panic = "abort"
-
-[patch.crates-io]
-http-plz = { path = "../parseplz/http-plz" }
-header-plz = { path = "../parseplz/primitives/header-plz" }

@@ -3,6 +3,7 @@ use std::fmt::Debug;
 use buffer_plz::Cursor;
 use bytes::BytesMut;
 use header_plz::body_headers::parse::ParseBodyHeaders;
+use header_plz::const_headers::EXPECT;
 use header_plz::{OneInfoLine, OneRequestLine, OneResponseLine};
 use http_plz::{OneMessageHead, OneOne};
 use oneone_plz::state::State;
@@ -18,9 +19,12 @@ use crate::commander::*;
 use crate::interceptor::*;
 use crate::io::file_attr::set_attr;
 use crate::io::socket::fill_buffer;
+use crate::io::write_and_flush;
 use crate::proxy::handler_state::handlers::handle_websocket;
 use crate::proxy::prelude::*;
 use crate::proxy::states::*;
+
+const CONTINUE_RESPONSE: &[u8] = b"HTTP/1.1 100 Continue\r\n\r\n";
 
 // client type alias
 type OneOneRequest<T, E> = OneOneConn<T, E, OneRequestLine>;
@@ -187,7 +191,7 @@ pub async fn read_http<T, U>(
     buf: &mut BytesMut,
 ) -> Result<OneOne<U>, OneOneRWError>
 where
-    T: AsyncReadExt + Unpin,
+    T: AsyncReadExt + AsyncWriteExt + Unpin,
     U: OneInfoLine + std::fmt::Debug,
     OneMessageHead<U>: ParseBodyHeaders,
     OneOneRWError: From<oneone_plz::error::Error<U>>,
@@ -195,12 +199,73 @@ where
     let mut frame_state = State::<U>::new();
     let mut cbuf = Cursor::new(buf);
     loop {
+        // `WaitingForContinue` means the request head is complete but
+        // oneone-plz is holding the body until the client sees a 100.
+        // Answer before the next read; otherwise both sides wait.
+        if frame_state.is_waiting_for_continue() {
+            trace!("100 Continue");
+            write_and_flush(reader, CONTINUE_RESPONSE)
+                .await
+                .map_err(OneOneRWError::Write)?;
+        }
+
         let event = fill_buffer(reader, &mut cbuf)
             .await
             .map_err(OneOneRWError::Read)?;
         frame_state = frame_state.try_next(event)?;
+
         if frame_state.is_ended() {
-            return Ok(frame_state.try_into_frame()?);
+            let mut frame = frame_state.try_into_frame()?;
+            // zxc now owns the expectation. The origin must not repeat the
+            // handshake, or it can emit a 100 that precedes the real response.
+            if frame.is_request() {
+                frame
+                    .header_map_mut()
+                    .remove_value_token_on_key_all(EXPECT, b"100-continue");
+            }
+            return Ok(frame);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tokio::io::duplex;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn read_http_sends_continue_and_strips_expect() {
+        let (mut client, mut peer) = duplex(1024);
+        let request = b"POST /upload HTTP/1.1\r\n\
+                        Host: example.com\r\n\
+                        Expect: 100-continue\r\n\
+                        Content-Length: 5\r\n\r\n";
+        let forwarded = b"POST /upload HTTP/1.1\r\n\
+                          Host: example.com\r\n\
+                          Content-Length: 5\r\n\r\n\
+                          hello";
+
+        let peer_task = tokio::spawn(async move {
+            peer.write_all(request).await.unwrap();
+            peer.flush().await.unwrap();
+
+            let mut interim = [0u8; CONTINUE_RESPONSE.len()];
+            peer.read_exact(&mut interim)
+                .await
+                .unwrap();
+            assert_eq!(interim.as_slice(), CONTINUE_RESPONSE);
+
+            peer.write_all(b"hello").await.unwrap();
+            peer.flush().await.unwrap();
+        });
+
+        let mut buf = BytesMut::new();
+        let frame = read_http::<_, OneRequestLine>(&mut client, &mut buf)
+            .await
+            .unwrap();
+        peer_task.await.unwrap();
+
+        assert_eq!(&frame.into_bytes()[..], &forwarded[..]);
     }
 }

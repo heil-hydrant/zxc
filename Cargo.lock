@@ -190,9 +190,9 @@ dependencies = [
 
 [[package]]
 name = "body-plz"
-version = "0.0.55"
+version = "0.0.56"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bca60227b6707d4aec6e0ce57e34bb9c3142e906be38b3b9f07fb977f1083b67"
+checksum = "cecd126a8ecf6f17f363db72275371142196da5682c331a6c850adb753fd703e"
 dependencies = [
  "buffer-plz",
  "bytes",
@@ -444,9 +444,9 @@ checksum = "575f75dfd25738df5b91b8e43e14d44bda14637a58fae779fd2b064f8bf3e010"
 
 [[package]]
 name = "decompression-plz"
-version = "0.0.32"
+version = "0.0.33"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c321172866b38287e815aec84388239a2115da86830fc564e2c38e764f58aa82"
+checksum = "fda51d700712c0d706051904768e19399d129c7aee191a45562a7aa92c00002d"
 dependencies = [
  "body-plz",
  "brotli",
@@ -568,7 +568,6 @@ checksum = "9a31d2a3fbaaeb2af2368bbdd904aa8e812d3c04a1ee10d3171f52d556e5d0a3"
 dependencies = [
  "futures-channel",
  "futures-core",
- "futures-executor",
  "futures-io",
  "futures-sink",
  "futures-task",
@@ -590,17 +589,6 @@ name = "futures-core"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "92d699e522242e69e3003b94ecc1f960f3a5e015aa7c5d7486e65ad01dd94f5e"
-
-[[package]]
-name = "futures-executor"
-version = "0.3.34"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "031b47cf1a3c6cc8bc2fc76cd437f521619387907d469316e7c0bc278f1f5432"
-dependencies = [
- "futures-core",
- "futures-task",
- "futures-util",
-]
 
 [[package]]
 name = "futures-io"
@@ -679,7 +667,9 @@ checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
 
 [[package]]
 name = "header-plz"
-version = "0.0.50"
+version = "0.0.51"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "111b9b38c0b1219185eb8fbe3befaf29bcd6c017c55cb5d6a8cc61a19bd39cb3"
 dependencies = [
  "buffer-plz",
  "bytes",
@@ -707,7 +697,9 @@ dependencies = [
 
 [[package]]
 name = "http-plz"
-version = "0.0.12"
+version = "0.0.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d9fde6b434d6d19dd078cf44ab99794d1a0be769563d01705a36b797ec01e2a8"
 dependencies = [
  "body-plz",
  "bon",
@@ -969,9 +961,9 @@ checksum = "c2806eaa3524762875e21c3dcd057bc4b7bfa01ce4da8d46be1cd43649e1cc6b"
 
 [[package]]
 name = "oneone-plz"
-version = "0.0.19"
+version = "0.0.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6986b86a8fb29e315fb7b2cd296375049d3bb0d10a9092a0984618b12a9d1d78"
+checksum = "78fdc78f732206ba1862eabbadd74eec982fc7533de29619e84e61642943d6d3"
 dependencies = [
  "body-plz",
  "buffer-plz",
@@ -1637,7 +1629,7 @@ dependencies = [
 [[package]]
 name = "two-plz"
 version = "0.0.1"
-source = "git+https://github.com/parseplz/two-plz#c831fc0ccdbd05a34403067297af8e5ef4520be4"
+source = "git+https://github.com/parseplz/two-plz#ab94bdfdc9fae16e7b1f4b48a55674fea35f0640"
 dependencies = [
  "bytes",
  "fnv",

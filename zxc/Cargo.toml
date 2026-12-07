@@ -9,13 +9,13 @@ edition = "2024"
 zxc-derive = { path = "../zxc-derive" }
 
 # parseplz
-body-plz = "0.0.55"
+body-plz = "0.0.56"
 buffer-plz = "0.0.4"
-decompression-plz = "0.0.32"
-header-plz = "0.0.50"
-http-plz = "0.0.12"
+decompression-plz = "0.0.33"
+header-plz = "0.0.51"
+http-plz = "0.0.13"
 mime-plz = "0.0.2"
-oneone-plz = { version = "0.0.19" }
+oneone-plz = { version = "0.0.20" }
 two-plz = { git = "https://github.com/parseplz/two-plz" }
 
 base64 = "0.23.1"
