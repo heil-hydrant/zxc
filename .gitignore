@@ -2,4 +2,4 @@
 **/session.vim
 **/tags
 **/.vscode/
-.aider*
+.DS_STORE
