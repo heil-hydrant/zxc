@@ -3,8 +3,7 @@ use std::fs::read_to_string;
 use std::sync::Arc;
 
 use rcgen::{
-    BasicConstraints, CertificateParams, DistinguishedName, DnType, IsCa,
-    Issuer, KeyPair, KeyUsagePurpose,
+    BasicConstraints, CertificateParams, DistinguishedName, DnType, IsCa, Issuer, KeyPair, KeyUsagePurpose
 };
 use tokio_rustls::rustls::ServerConfig;
 
@@ -51,7 +50,9 @@ impl CA {
     }
 
     // Per session CA Certificate
-    pub(super) fn untrusted(key_pair: KeyPair) -> Result<CA, CryptoBuildError> {
+    pub(super) fn untrusted(
+        key_pair: KeyPair,
+    ) -> Result<CA, CryptoBuildError> {
         let issuer = Issuer::new(CertificateParams::default(), key_pair);
         Ok(CA {
             issuer,
@@ -88,7 +89,9 @@ impl CA {
         &self.issuer
     }
 
-    pub(super) fn store(&self) -> &HashMap<(CertDigest, Alpn), Arc<ServerConfig>> {
+    pub(super) fn store(
+        &self,
+    ) -> &HashMap<(CertDigest, Alpn), Arc<ServerConfig>> {
         &self.store
     }
 

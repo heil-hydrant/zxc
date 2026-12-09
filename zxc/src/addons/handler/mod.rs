@@ -6,23 +6,20 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use bytes::BytesMut;
-use tracing::trace;
-
 use tokio::net::UnixStream;
 use tokio::sync::mpsc::Receiver;
+use tracing::trace;
 use zxc_derive::{Buffer, CloseAction, FlushStorage, NotifyCommander};
 
 use super::AddonError;
 use super::h2::ensure_host_file;
 use super::messages::AddonToUi;
-use crate::ADDONS;
-use crate::CAPACITY_2MB;
 use crate::config::Addon;
 use crate::file_types::EXT_REQ;
 use crate::forward_info::{ForwardInfo, Module};
-use crate::io::*;
-use crate::io::{DirError, incremental};
+use crate::io::{DirError, incremental, *};
 use crate::run::boundary::*;
+use crate::{ADDONS, CAPACITY_2MB};
 
 #[derive(Buffer, FlushStorage, CloseAction, NotifyCommander)]
 pub struct AddonHandler {
@@ -97,8 +94,9 @@ async fn build_addon_dest(
 ) -> Result<PathBuf, DirError> {
     // The session directory is the source file's parent, for example
     // `./history/1` for `./history/1/1.req` or `./history/1/r-1/rep.req`.
-    let mut path = session_dir(src_file)
-        .ok_or_else(|| DirError::NoTop(src_file.to_string_lossy().to_string()))?;
+    let mut path = session_dir(src_file).ok_or_else(|| {
+        DirError::NoTop(src_file.to_string_lossy().to_string())
+    })?;
     trace!("top| {}", &path.to_string_lossy());
     path.push(ADDONS);
     if let Err(e) = tokio::fs::create_dir(&path).await
@@ -119,8 +117,8 @@ pub mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn test_build_addon_dest()
-    -> Result<(), Box<dyn std::error::Error>> {
+    async fn test_build_addon_dest() -> Result<(), Box<dyn std::error::Error>>
+    {
         let fixture =
             crate::test_support::TestDir::with_history("addons_handler")?;
 
@@ -134,10 +132,9 @@ pub mod tests {
 
             for (prefix, name) in &prefixes {
                 let result = build_addon_dest(prefix, &path).await?;
-                let verify = fixture.path().join(format!(
-                    "history/{i}/addons/{prefix}{}.req",
-                    i + 1
-                ));
+                let verify = fixture
+                    .path()
+                    .join(format!("history/{i}/addons/{prefix}{}.req", i + 1));
                 assert_eq!(
                     result, verify,
                     "{} test failed for index {}",

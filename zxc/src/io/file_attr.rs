@@ -5,8 +5,7 @@ use tracing::trace;
 use xattr::set;
 
 use crate::core::constants::{
-    XATTR_AUTHORITY, XATTR_H2_SCHEME, XATTR_HOST, XATTR_HTTP, XATTR_IS_H2,
-    XATTR_SNI,
+    XATTR_AUTHORITY, XATTR_H2_SCHEME, XATTR_HOST, XATTR_HTTP, XATTR_IS_H2, XATTR_SNI
 };
 use crate::interceptor::H2Info;
 use crate::proxy::ServerInfoJson;
@@ -68,9 +67,8 @@ fn set_h2_attr_sync(
 
 #[cfg(test)]
 mod tests {
-    use crate::test_support::TestDir;
-
     use super::*;
+    use crate::test_support::TestDir;
 
     fn server_info() -> ServerInfoJson {
         ServerInfoJson {
@@ -93,10 +91,7 @@ mod tests {
             xattr::get(&path, XATTR_HOST).unwrap(),
             Some(b"example.com:443".to_vec())
         );
-        assert_eq!(
-            xattr::get(&path, XATTR_HTTP).unwrap(),
-            None
-        );
+        assert_eq!(xattr::get(&path, XATTR_HTTP).unwrap(), None);
         assert_eq!(
             xattr::get(&path, XATTR_SNI).unwrap(),
             Some(b"example.com".to_vec())

@@ -5,8 +5,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::time::timeout;
 use tracing::{Instrument, Level, span, trace};
 
-use super::connection::ToWs;
-use super::connection::WsConn;
+use super::connection::{ToWs, WsConn};
 use super::error::WsError;
 use crate::async_step::async_run;
 use crate::proxy::prelude::*;

@@ -1,12 +1,11 @@
 use tokio::fs::OpenOptions;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+use super::connection::Rh2;
 use crate::async_step::async_run;
 use crate::io::*;
 use crate::proxy::*;
 use crate::repeater::prelude::*;
-
-use super::connection::Rh2;
 
 // One request/response per connection. The H2 connection driver and the
 // response future are polled directly by the repeater state machine.

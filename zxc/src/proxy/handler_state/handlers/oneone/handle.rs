@@ -10,8 +10,7 @@ use oneone_plz::state::State;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader};
 use tracing::{error, trace};
 
-use super::connection::OneOneConn;
-use super::connection::OneOneRWError;
+use super::connection::{OneOneConn, OneOneRWError};
 use super::error::HandleOneOneError;
 use crate::CAPACITY_2MB;
 use crate::async_step::async_run;

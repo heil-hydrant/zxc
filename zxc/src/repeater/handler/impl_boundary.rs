@@ -6,7 +6,7 @@ use crate::forward_info::{ForwardInfo, Module};
 use crate::repeater::messages::RepeaterMsg;
 use crate::repeater::prelude::*;
 use crate::run::boundary::{
-    FromCommander, HandleCommander, HandleUI, IsUIError, UiError, UiReply,
+    FromCommander, HandleCommander, HandleUI, IsUIError, UiError, UiReply
 };
 
 impl FromCommander for RepeaterHandler {

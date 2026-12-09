@@ -6,7 +6,7 @@ use tokio::fs::{File, OpenOptions};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 use tokio::select;
-use tokio::time::{interval_at, Instant};
+use tokio::time::{Instant, interval_at};
 use tracing::trace;
 
 use super::HistoryHandler;
@@ -88,7 +88,8 @@ impl FlushStorage for HistoryHandler {
                 }
             }
             flush_entries(stream, &spilled).await?;
-            let _ = tokio::fs::remove_file(crate::core::HISTORY_STATE_FILE).await;
+            let _ =
+                tokio::fs::remove_file(crate::core::HISTORY_STATE_FILE).await;
         }
         flush_entries(stream, &self.ui_storage).await?;
         self.ui_storage.clear();
@@ -103,8 +104,7 @@ async fn flush_entries(
     if entries.is_empty() {
         return Ok(());
     }
-    let mut send: Vec<IoSlice<'_>> =
-        Vec::with_capacity(entries.len() * 3);
+    let mut send: Vec<IoSlice<'_>> = Vec::with_capacity(entries.len() * 3);
 
     entries.iter().for_each(|data| {
         send.push(IoSlice::new(DEFAULT_ID.as_bytes()));
@@ -207,6 +207,7 @@ impl HandleUI for HistoryHandler {
 #[cfg(test)]
 mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
+
     use tokio::sync::mpsc::channel;
     use tokio::time::timeout;
 

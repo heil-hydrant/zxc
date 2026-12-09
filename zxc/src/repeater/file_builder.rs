@@ -33,8 +33,9 @@ pub async fn build_repeater_dest(
     // The destination root is the session directory, for example
     // `./history/1` for `./history/1/1.req`, or
     // `./history/1/websocket` for `./history/1/websocket/1.wreq`.
-    let mut path = session_dir(src_file)
-        .ok_or_else(|| DirError::NoTop(src_file.to_string_lossy().to_string()))?;
+    let mut path = session_dir(src_file).ok_or_else(|| {
+        DirError::NoTop(src_file.to_string_lossy().to_string())
+    })?;
     if extension == EXT_WREQ {
         path.push("websocket");
     }
@@ -69,9 +70,8 @@ pub async fn build_repeater_dest(
 mod tests {
     use std::error::Error;
 
-    use crate::test_support::TestDir;
-
     use super::*;
+    use crate::test_support::TestDir;
 
     #[tokio::test]
     async fn build_http_dir_test() -> Result<(), Box<dyn Error>> {
@@ -81,8 +81,7 @@ mod tests {
         for i in 1..10 {
             let path = root.join(format!("history/{i}/{i}.req"));
             let dest = build_repeater_dest(&path, "req").await?;
-            let verify =
-                root.join(format!("history/{i}/r-{}/rep.req", i + 1));
+            let verify = root.join(format!("history/{i}/r-{}/rep.req", i + 1));
             assert_eq!(&verify, &dest);
         }
 
@@ -95,8 +94,7 @@ mod tests {
         let root = fixture.path();
 
         for i in 1..10 {
-            let path =
-                root.join(format!("history/{i}/websocket/{i}.wreq"));
+            let path = root.join(format!("history/{i}/websocket/{i}.wreq"));
             let dest = build_repeater_dest(&path, "wreq").await?;
             let verify = root.join(format!(
                 "history/{i}/websocket/r-ws-{}/scratch.wreq",

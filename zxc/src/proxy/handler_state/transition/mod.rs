@@ -26,9 +26,8 @@ pub use should_intercept::*;
 pub use should_log::*;
 pub use update_msg::{BytesToMsg, ShouldRewrite, UpdateMsgError, update_msg};
 pub use write_history::{
-    GetHistory, HistoryEnum, SendHistory, WsHistory, write_history,
+    GetHistory, HistoryEnum, SendHistory, WsHistory, write_history
 };
 pub use write_log::{
-    AttachFile, FileBuf, Log, UpdateLogExt, update_http_req_ext,
-    update_http_res_ext, write_log,
+    AttachFile, FileBuf, Log, UpdateLogExt, update_http_req_ext, update_http_res_ext, write_log
 };

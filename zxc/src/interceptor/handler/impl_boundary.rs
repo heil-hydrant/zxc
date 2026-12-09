@@ -3,12 +3,11 @@ use tracing::trace;
 use super::InterceptorHandler;
 use crate::commander::perform_codec_op;
 use crate::interceptor::{
-    InterToUI, InterUIOps, InterUImsg, InterceptorError,
+    InterToUI, InterUIOps, InterUImsg, InterceptorError
 };
 use crate::io::UnixSockError;
 use crate::run::boundary::{
-    FromCommander, HandleCommander, HandleUI, NotifyCommander, UiError,
-    UiReply,
+    FromCommander, HandleCommander, HandleUI, NotifyCommander, UiError, UiReply
 };
 
 impl FromCommander for InterceptorHandler {

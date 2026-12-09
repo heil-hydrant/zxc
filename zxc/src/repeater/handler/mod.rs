@@ -8,9 +8,9 @@ use bytes::BytesMut;
 use serde_json::{Value, json};
 use tokio::net::UnixStream;
 use tokio::sync::mpsc::{Receiver, Sender};
+use tokio_rustls::TlsConnector;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
-use tokio_rustls::TlsConnector;
 use tracing::trace;
 use zxc_derive::{Buffer, CloseAction, FlushStorage, NotifyCommander};
 
@@ -22,8 +22,7 @@ use crate::io::*;
 use crate::proxy::*;
 use crate::repeater::prelude::*;
 use crate::run::boundary::{
-    Buffer, CloseAction, FlushStorage, HandleCommander, NotifyCommander,
-    UiReply,
+    Buffer, CloseAction, FlushStorage, HandleCommander, NotifyCommander, UiReply
 };
 
 const SEND_TIMEOUT: Duration = Duration::from_secs(30);
@@ -160,10 +159,12 @@ impl RepeaterHandler {
             Operation::Send(info) => {
                 let start_time = Instant::now();
 
-                let response_data =
-                    tokio::time::timeout(SEND_TIMEOUT, self.send_request(info))
-                        .await
-                        .map_err(|_| RepeaterError::SendTimeout)??;
+                let response_data = tokio::time::timeout(
+                    SEND_TIMEOUT,
+                    self.send_request(info),
+                )
+                .await
+                .map_err(|_| RepeaterError::SendTimeout)??;
 
                 let size = response_data
                     .as_ref()

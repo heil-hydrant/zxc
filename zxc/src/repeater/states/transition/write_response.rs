@@ -1,8 +1,8 @@
 use tracing::trace;
 
 use crate::io::*;
-use crate::proxy::handler_state::transition::UpdateLogExt;
 use crate::proxy::Log;
+use crate::proxy::handler_state::transition::UpdateLogExt;
 
 /// Logs the response to a file.
 ///

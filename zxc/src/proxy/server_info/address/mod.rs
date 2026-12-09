@@ -129,9 +129,13 @@ mod tests {
     fn test_address_from_request_http_ip_get() {
         let mut request =
             build_request("GET http://127.0.0.1:8080/echo HTTP/1.1\r\n\r\n");
-        let address =
-            get_address(request.message_head_mut().info_line_mut(), false)
-                .unwrap();
+        let address = get_address(
+            request
+                .message_head_mut()
+                .info_line_mut(),
+            false,
+        )
+        .unwrap();
         assert_eq!(
             address,
             Address::Socket(SocketAddr::from_str("127.0.0.1:8080").unwrap())
@@ -146,9 +150,13 @@ mod tests {
     fn test_address_from_request_http_ip_post() {
         let mut request =
             build_request("POST http://127.0.0.1:8080/echo HTTP/1.1\r\n\r\n");
-        let address =
-            get_address(request.message_head_mut().info_line_mut(), false)
-                .unwrap();
+        let address = get_address(
+            request
+                .message_head_mut()
+                .info_line_mut(),
+            false,
+        )
+        .unwrap();
         assert_eq!(
             address,
             Address::Socket(SocketAddr::from_str("127.0.0.1:8080").unwrap())
@@ -163,9 +171,13 @@ mod tests {
     fn test_address_from_request_https_ip() {
         let mut request =
             build_request("CONNECT 127.0.0.1:8080 HTTP/1.1\r\n\r\n");
-        let address =
-            get_address(request.message_head_mut().info_line_mut(), true)
-                .unwrap();
+        let address = get_address(
+            request
+                .message_head_mut()
+                .info_line_mut(),
+            true,
+        )
+        .unwrap();
         assert_eq!(
             address,
             Address::Socket(SocketAddr::from_str("127.0.0.1:8080").unwrap())
@@ -176,9 +188,13 @@ mod tests {
     fn test_address_from_request_http_dns() {
         let mut request =
             build_request("GET http://www.google.com/echo HTTP/1.1\r\n\r\n");
-        let address =
-            get_address(request.message_head_mut().info_line_mut(), false)
-                .unwrap();
+        let address = get_address(
+            request
+                .message_head_mut()
+                .info_line_mut(),
+            false,
+        )
+        .unwrap();
         assert_eq!(address, Address::Dns(("www.google.com".to_string(), 80)))
     }
 
@@ -186,9 +202,13 @@ mod tests {
     fn test_address_from_request_https_dns() {
         let mut request =
             build_request("CONNECT www.google.com:443 HTTP/1.1\r\n\r\n");
-        let address =
-            get_address(request.message_head_mut().info_line_mut(), true)
-                .unwrap();
+        let address = get_address(
+            request
+                .message_head_mut()
+                .info_line_mut(),
+            true,
+        )
+        .unwrap();
         assert_eq!(address, Address::Dns(("www.google.com".to_string(), 443)))
     }
 

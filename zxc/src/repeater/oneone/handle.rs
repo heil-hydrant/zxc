@@ -1,12 +1,11 @@
 use tokio::fs::OpenOptions;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+use super::connection::Roneone;
 use crate::async_step::async_run;
 use crate::io::*;
 use crate::proxy::*;
 use crate::repeater::prelude::*;
-
-use super::connection::Roneone;
 
 pub async fn handle_http<T>(
     conn: RepeaterConn<T>,

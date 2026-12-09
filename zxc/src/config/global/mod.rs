@@ -63,7 +63,9 @@ pub fn global_config_path() -> Result<&'static Path, VarError> {
     let home_dir = std::env::var("HOME")?;
     let mut path = PathBuf::from(home_dir);
     path.push(".config/zxc");
-    Ok(GLOBAL_CONFIG_DIR.get_or_init(|| path).as_path())
+    Ok(GLOBAL_CONFIG_DIR
+        .get_or_init(|| path)
+        .as_path())
 }
 
 /// Parses the global config and sanitizes it.

@@ -8,12 +8,11 @@ use tracing::{error, trace};
 use crate::addons::AddonHandler;
 use crate::commander::captain_crypto::CryptoBuildError;
 use crate::commander::{
-    CaptainCrypto, Commander, CommanderRequest, HistoryComm, InterceptorComm,
-    RepeaterComm,
+    CaptainCrypto, Commander, CommanderRequest, HistoryComm, InterceptorComm, RepeaterComm
 };
 use crate::config::{Config, GlobalConfig, ProxyArgs, parse_global_config};
 use crate::core::{
-    ADDONS, HISTORY, HISTORY_STATE_FILE, INTERCEPTOR, REPEATER,
+    ADDONS, HISTORY, HISTORY_STATE_FILE, INTERCEPTOR, REPEATER
 };
 use crate::forward_info::ForwardInfo;
 use crate::history::{CommanderToHistory, HistoryHandler, HistoryUIOps};

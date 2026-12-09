@@ -4,11 +4,10 @@ use bytes::BytesMut;
 use http_plz::OneRequest;
 use tokio::fs;
 
+use super::AddonError;
 use crate::forward_info::{ForwardInfo, H2Info};
 use crate::io::FileErrorInfo;
 use crate::proxy::server_info::json::ServerInfoJson;
-
-use super::AddonError;
 
 /// Ensures a `Host` header on a copied HTTP/2 request file.
 pub async fn ensure_host_file(

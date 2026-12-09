@@ -80,9 +80,8 @@ pub mod tests {
 
     use tokio::fs::{create_dir, write};
 
-    use crate::test_support::TestDir;
-
     use super::*;
+    use crate::test_support::TestDir;
 
     #[tokio::test]
     async fn test_incremental_dir() -> Result<(), Box<dyn std::error::Error>> {

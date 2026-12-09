@@ -9,7 +9,6 @@ pub use super::states::rstate::RepeaterState;
 pub use super::states::transition::*;
 pub use super::two::handle_h2;
 pub use super::ws::{
-    RWebSocket, RepeaterWsHandle, RepeaterWsMsg, build_repeater_dest_ws,
-    spawn_repeater_ws,
+    RWebSocket, RepeaterWsHandle, RepeaterWsMsg, build_repeater_dest_ws, spawn_repeater_ws
 };
 pub use crate::proxy::handler_state::transition::FileBuf;

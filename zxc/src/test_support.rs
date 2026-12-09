@@ -24,7 +24,9 @@ impl TestDir {
         create_dir_all(&path).unwrap_or_else(|e| {
             panic!("test dir create {}: {e}", path.display())
         });
-        Self { path }
+        Self {
+            path,
+        }
     }
 
     pub fn with_history(label: &str) -> io::Result<Self> {
@@ -58,18 +60,12 @@ pub fn history_fixture(root: &Path) -> io::Result<()> {
         let websocket = session.join("websocket");
         create_dir_all(&addons)?;
         create_dir_all(&websocket)?;
-        write(
-            session.join(format!("{i}.req")),
-            format!("original_{i}\n"),
-        )?;
+        write(session.join(format!("{i}.req")), format!("original_{i}\n"))?;
 
         for j in 1..=i {
             let repeater = session.join(format!("r-{j}"));
             create_dir_all(&repeater)?;
-            write(
-                repeater.join("rep.req"),
-                format!("repeater_{j}\n"),
-            )?;
+            write(repeater.join("rep.req"), format!("repeater_{j}\n"))?;
 
             let ws_repeater = websocket.join(format!("r-ws-{j}"));
             create_dir_all(&ws_repeater)?;
@@ -78,14 +74,8 @@ pub fn history_fixture(root: &Path) -> io::Result<()> {
                 format!("repeater_websocket_{j}\n"),
             )?;
 
-            write(
-                addons.join(format!("q-{j}.req")),
-                format!("sqlmap_{j}\n"),
-            )?;
-            write(
-                addons.join(format!("z-{j}.req")),
-                format!("ffuf_{j}\n"),
-            )?;
+            write(addons.join(format!("q-{j}.req")), format!("sqlmap_{j}\n"))?;
+            write(addons.join(format!("z-{j}.req")), format!("ffuf_{j}\n"))?;
         }
 
         write(

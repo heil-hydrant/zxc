@@ -22,7 +22,7 @@ use crate::io::socket::establish_connection;
 use crate::io::write_and_flush;
 use crate::proxy::handler_state::handlers::oneoneconn::OneOneConn;
 use crate::proxy::handler_state::handlers::{
-    handle_http, handle_http2, read_http,
+    handle_http, handle_http2, read_http
 };
 use crate::proxy::prelude::*;
 

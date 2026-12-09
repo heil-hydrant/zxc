@@ -5,7 +5,7 @@ pub mod messages;
 pub use error::{HistoryError, HistoryWsError};
 pub use handler::HistoryHandler;
 pub use messages::{
-    CommanderToHistory, HistoryUIOps, HistoryUImsg, HistoryWsRegisterInfo,
+    CommanderToHistory, HistoryUIOps, HistoryUImsg, HistoryWsRegisterInfo
 };
 
 pub const HISTORY_WS_WSESS: &str = "history.wsess";

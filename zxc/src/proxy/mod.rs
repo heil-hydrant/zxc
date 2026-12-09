@@ -7,9 +7,8 @@ pub use handler_state::error::ProtocolError;
 pub use handler_state::handlers::error::WsError;
 pub use handler_state::handlers::{Http2Error, OneOneRWError};
 pub use handler_state::role::Role;
-pub use handler_state::transition::ReadWrite;
 pub use handler_state::transition::{
-    AddRaw, BytesToMsg, HistoryEnum, Log, Rewrite, UpdateMsgError,
+    AddRaw, BytesToMsg, HistoryEnum, Log, ReadWrite, Rewrite, UpdateMsgError
 };
 pub use server_info::{ServerInfo, ServerInfoJson};
 pub use states::ZStream;

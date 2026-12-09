@@ -20,13 +20,12 @@ mod tmux;
 
 pub use core::constants::*;
 pub use core::{async_step, file_types, forward_info, id};
-pub use session::*;
-
 use std::io::Error;
 
 use builder::*;
 use clap::Parser;
 use run::starter::start_module;
+pub use session::*;
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, Level, debug, error, span};
 
@@ -237,10 +236,10 @@ enum MainError {
 
 #[cfg(test)]
 mod tests {
-    use crate::config::CliArgs;
     use std::net::{IpAddr, Ipv4Addr};
 
     use super::*;
+    use crate::config::CliArgs;
 
     #[test]
     fn test_cli_listen_parses_ip() {

@@ -13,7 +13,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 pub use captain_crypto::{
-    ALPN_H1, ALPN_H2, Alpn, CaptainCrypto, CertDigest, CertError,
+    ALPN_H1, ALPN_H2, Alpn, CaptainCrypto, CertDigest, CertError
 };
 pub use codec::{Codec, CodecError, perform_codec_op};
 pub use communicate::request::CommanderRequest;
