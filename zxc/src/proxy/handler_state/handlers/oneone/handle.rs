@@ -5,7 +5,7 @@ use bytes::BytesMut;
 use header_plz::body_headers::parse::ParseBodyHeaders;
 use header_plz::const_headers::EXPECT;
 use header_plz::{OneInfoLine, OneRequestLine, OneResponseLine};
-use http_plz::{OneMessageHead, OneOne};
+use http_plz::{NormalizerOpts, OneMessageHead, OneOne};
 use oneone_plz::state::State;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader};
 use tracing::{error, trace};
@@ -222,6 +222,9 @@ where
                     .header_map_mut()
                     .remove_value_token_on_key_all(EXPECT, b"100-continue");
             }
+            NormalizerOpts::builder()
+                .build()
+                .normalize(&mut frame);
             return Ok(frame);
         }
     }
@@ -242,7 +245,8 @@ mod tests {
                         Content-Length: 5\r\n\r\n";
         let forwarded = b"POST /upload HTTP/1.1\r\n\
                           Host: example.com\r\n\
-                          Content-Length: 5\r\n\r\n\
+                          Content-Length: 5\r\n\
+                          connection: close\r\n\r\n\
                           hello";
 
         let peer_task = tokio::spawn(async move {

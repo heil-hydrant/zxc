@@ -10,7 +10,7 @@ use header_plz::uri::path::PathAndQuery;
 use header_plz::{
     MessageHead, OneHeader, OneInfoLine, OneRequestLine, OneResponseLine
 };
-use http_plz::{OneMessageHead, OneOne};
+use http_plz::{NormalizerOpts, OneMessageHead, OneOne};
 use thiserror::Error;
 use tokio::fs::File;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -271,7 +271,12 @@ where
     OneMessageHead<U>: ParseBodyHeaders,
 {
     fn parse_bytes(&mut self, buf: BytesMut) -> Result<(), UpdateMsgError> {
-        self.msg = Some(OneOne::<U>::try_from(buf)?);
+        // Reached via `update_msg` only when b:update is set.
+        let mut msg = OneOne::<U>::try_from(buf)?;
+        NormalizerOpts::builder()
+            .build()
+            .normalize(&mut msg);
+        self.msg = Some(msg);
         Ok(())
     }
 }

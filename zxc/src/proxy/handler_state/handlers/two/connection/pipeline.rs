@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use bytes::BytesMut;
 use header_plz::{RequestLine, ResponseLine};
-use http_plz::{OneRequest, OneResponse, Request, Response};
+use http_plz::{NormalizerOpts, OneRequest, OneResponse, Request, Response};
 use tokio::fs::File;
 use tokio::sync::mpsc::Sender;
 
@@ -236,7 +236,7 @@ impl UpdateResumeInfo for TwoConn<ResponseLine> {
 // AddRaw
 impl AddRaw for TwoConn<RequestLine> {
     fn add_raw(&mut self, buf: BytesMut) -> Result<(), UpdateMsgError> {
-        self.msg = Some(reparse_request(self.msg.as_ref(), buf)?);
+        self.msg = Some(reparse_request(self.msg.as_ref(), buf, false)?);
         Ok(())
     }
 }
@@ -251,14 +251,19 @@ impl AddRaw for TwoConn<ResponseLine> {
 // BytesToMsg
 impl BytesToMsg for TwoConn<RequestLine> {
     fn parse_bytes(&mut self, buf: BytesMut) -> Result<(), UpdateMsgError> {
-        self.msg = Some(reparse_request(self.msg.as_ref(), buf)?);
+        self.msg = Some(reparse_request(self.msg.as_ref(), buf, true)?);
         Ok(())
     }
 }
 
 impl BytesToMsg for TwoConn<ResponseLine> {
     fn parse_bytes(&mut self, buf: BytesMut) -> Result<(), UpdateMsgError> {
-        self.msg = Some(Response::try_from(OneResponse::try_from(buf)?)?);
+        // Reached via `update_msg` only when b:update is set.
+        let mut one = OneResponse::try_from(buf)?;
+        NormalizerOpts::builder()
+            .build()
+            .normalize(&mut one);
+        self.msg = Some(Response::try_from(one)?);
         Ok(())
     }
 }
@@ -310,8 +315,15 @@ fn set_h2_pseudo_headers(
 fn reparse_request(
     old: Option<&Request>,
     buf: BytesMut,
+    normalize: bool,
 ) -> Result<Request, UpdateMsgError> {
-    let mut req = Request::try_from(OneRequest::try_from(buf)?)?;
+    let mut one = OneRequest::try_from(buf)?;
+    if normalize {
+        NormalizerOpts::builder()
+            .build()
+            .normalize(&mut one);
+    }
+    let mut req = Request::try_from(one)?;
     if let Some(old) = old {
         copy_request_pseudo_headers(old, &mut req)?;
     }
@@ -511,11 +523,11 @@ mod tests {
 
         let buf = old.clone().into_one_rep().into_bytes();
 
-        let without_old = reparse_request(None, buf.clone()).unwrap();
+        let without_old = reparse_request(None, buf.clone(), false).unwrap();
         assert!(without_old.authority().is_none());
         assert!(without_old.scheme().is_none());
 
-        let reparsed = reparse_request(Some(&old), buf).unwrap();
+        let reparsed = reparse_request(Some(&old), buf, false).unwrap();
 
         assert_eq!(reparsed.authority(), Some("www.google.com"));
         assert_eq!(
