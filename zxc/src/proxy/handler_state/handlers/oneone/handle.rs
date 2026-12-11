@@ -222,6 +222,7 @@ where
                     .header_map_mut()
                     .remove_value_token_on_key_all(EXPECT, b"100-continue");
             }
+            frame.try_decompress(buf)?;
             NormalizerOpts::builder()
                 .build()
                 .normalize(&mut frame);
@@ -270,5 +271,50 @@ mod tests {
         peer_task.await.unwrap();
 
         assert_eq!(&frame.into_bytes()[..], &forwarded[..]);
+    }
+
+    #[tokio::test]
+    async fn read_http_decompresses_body() {
+        use body_plz::variants::Body;
+
+        // gzip("hello")
+        const GZIP_HELLO: &[u8] = &[
+            0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xcb,
+            0x48, 0xcd, 0xc9, 0xc9, 0x07, 0x00, 0x86, 0xa6, 0x10, 0x36, 0x05,
+            0x00, 0x00, 0x00,
+        ];
+        let mut request = b"POST /upload HTTP/1.1\r\n\
+                            Host: example.com\r\n\
+                            Content-Encoding: gzip\r\n\
+                            Content-Length: "
+            .to_vec();
+        request.extend_from_slice(GZIP_HELLO.len().to_string().as_bytes());
+        request.extend_from_slice(b"\r\n\r\n");
+        request.extend_from_slice(GZIP_HELLO);
+
+        let (mut client, mut peer) = duplex(1024);
+        let peer_task = tokio::spawn(async move {
+            peer.write_all(&request).await.unwrap();
+            peer.flush().await.unwrap();
+        });
+
+        let mut buf = BytesMut::new();
+        let frame = read_http::<_, OneRequestLine>(&mut client, &mut buf)
+            .await
+            .unwrap();
+        peer_task.await.unwrap();
+
+        match frame.body() {
+            Some(Body::Raw(body)) => assert_eq!(body.as_ref(), b"hello"),
+            other => panic!("expected raw decompressed body, got {other:?}"),
+        }
+        let bytes = frame.into_bytes();
+        assert!(
+            !bytes
+                .windows(b"content-encoding".len())
+                .any(|w| w.eq_ignore_ascii_case(b"content-encoding")),
+            "content-encoding should be removed after decompression"
+        );
+        assert!(bytes.ends_with(b"\r\n\r\nhello"));
     }
 }

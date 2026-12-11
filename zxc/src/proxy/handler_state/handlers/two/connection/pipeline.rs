@@ -10,6 +10,7 @@ use super::TwoConn;
 use crate::commander::*;
 use crate::history::*;
 use crate::interceptor::*;
+use crate::proxy::handler_state::handlers::decompress;
 use crate::proxy::prelude::*;
 
 // ReadWrite
@@ -27,7 +28,6 @@ impl ReadWrite for TwoConn<RequestLine> {
             .as_ref()
             .and_then(request_h2_info);
         let msg = self.msg.take().unwrap();
-        tracing::trace!("h2 outbound| {:?}", msg);
         let response_future = self.send_request.send_request(msg)?;
         self.recv_response = Some(response_future);
         Ok(ProxyState::End(self))
@@ -40,7 +40,7 @@ impl ReadWrite for TwoConn<ResponseLine> {
 
     async fn read(mut self) -> Result<Self::State, Self::Error> {
         let response_future = self.recv_response.take().unwrap();
-        let response = match response_future.await {
+        let mut response = match response_future.await {
             Ok(resp) => resp,
             Err(partial) => {
                 // TODO
@@ -50,6 +50,7 @@ impl ReadWrite for TwoConn<ResponseLine> {
                 );
             }
         };
+        decompress(&mut response, &mut self.buf)?;
         self.msg = Some(response);
         Ok(ProxyState::ShouldLog(self))
     }

@@ -11,6 +11,7 @@ use two_plz::client::{ClientBuilder, SendRequest};
 use two_plz::server::{SendResponse, ServerBuilder};
 
 use super::connection::TwoConn;
+use super::decompress;
 use super::error::Http2Error;
 use crate::async_step::async_run;
 use crate::commander::*;
@@ -160,17 +161,22 @@ async fn handle_stream(
     commander_tx
         .send(CommanderRequest::H2StreamRegister(soldier_id, tx))
         .await?;
-    let commander_recvr = rx.await?;
+    let commander_rx = rx.await?;
 
-    let h2req = TwoConn::<RequestLine>::new(
+    let mut h2req = TwoConn::<RequestLine>::new(
         soldier_id,
         request,
         send_response,
         send_request,
         commander_tx.clone(),
-        commander_recvr,
+        commander_rx,
         server_info,
     );
+    let msg = h2req
+        .msg
+        .as_mut()
+        .ok_or(Http2Error::MissingRequest)?;
+    decompress(msg, &mut h2req.buf)?;
 
     let client_state = ProxyState::ShouldLog(h2req);
     let client_state = async_run(client_state).await?;
