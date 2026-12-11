@@ -49,6 +49,7 @@ impl<T> AsMut<BytesMut> for TwoConn<T> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 impl TwoConn<RequestLine> {
     pub fn new(
         id: SoldierId,
@@ -58,6 +59,7 @@ impl TwoConn<RequestLine> {
         commander_sendr: Sender<CommanderRequest>,
         commander_recvr: Receiver<CommanderResponse>,
         server_info: ServerInfo,
+        buf: BytesMut,
     ) -> Self {
         Self {
             id,
@@ -73,7 +75,7 @@ impl TwoConn<RequestLine> {
             path: None,
             file: None,
             log_id: 0,
-            buf: BytesMut::new(),
+            buf,
             msg_bytes: None,
             need_response: false,
             h2_pseudo: None,

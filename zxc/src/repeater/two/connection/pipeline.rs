@@ -9,6 +9,7 @@ use two_plz::client::ClientBuilder;
 
 use super::Rh2;
 use crate::forward_info::H2Info;
+use crate::proxy::handler_state::handlers::decompress;
 use crate::proxy::handler_state::transition::UpdateLogExt;
 use crate::proxy::*;
 use crate::repeater::prelude::*;
@@ -114,7 +115,7 @@ where
 
         // No tokio::spawn: keep driving the connection while waiting for the
         // single response so flow control and SETTINGS are still processed.
-        let response = tokio::select! {
+        let mut response = tokio::select! {
             response = &mut response_future => {
                 response.map_err(|_| Http2Error::Closed)?
             }
@@ -123,6 +124,8 @@ where
                 return Err(Http2Error::Closed.into());
             }
         };
+
+        decompress(&mut response, &mut self.buf)?;
 
         self.payload = Some(response.into_one_rep().into_bytes());
         trace!("read");

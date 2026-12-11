@@ -1,3 +1,4 @@
+use decompression_plz::MultiDecompressErrorReason;
 use thiserror::Error;
 use tokio::sync::mpsc::error::SendError;
 use two_plz::codec::UserError;
@@ -25,6 +26,8 @@ pub enum Http2Error {
     MissingStream,
     #[error("user: {0}")]
     User(#[from] UserError),
+    #[error("decompression: {0}")]
+    Decompress(#[from] MultiDecompressErrorReason),
     // Boxed to break the ProxyStateError -> ProtocolError -> Http2Error cycle.
     #[error(transparent)]
     Proxy(Box<ProxyStateError>),

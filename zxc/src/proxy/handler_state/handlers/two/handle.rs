@@ -1,3 +1,4 @@
+use bytes::BytesMut;
 use header_plz::{RequestLine, ResponseLine};
 use http_plz::Request;
 use rustc_hash::FxHashMap;
@@ -11,6 +12,7 @@ use two_plz::client::{ClientBuilder, SendRequest};
 use two_plz::server::{SendResponse, ServerBuilder};
 
 use super::connection::TwoConn;
+use super::decompress;
 use super::error::Http2Error;
 use crate::async_step::async_run;
 use crate::commander::*;
@@ -149,13 +151,15 @@ where
 
 async fn handle_stream(
     soldier_id: SoldierId,
-    request: Request,
+    mut request: Request,
     send_response: SendResponse,
     send_request: SendRequest,
     commander_tx: Sender<CommanderRequest>,
     server_info: ServerInfo,
 ) -> Result<(), Http2Error> {
     trace!("h2 stream start | {soldier_id}");
+    let mut buf = BytesMut::new();
+    decompress(&mut request, &mut buf)?;
     let (tx, rx) = oneshot::channel();
     commander_tx
         .send(CommanderRequest::H2StreamRegister(soldier_id, tx))
@@ -170,6 +174,7 @@ async fn handle_stream(
         commander_tx.clone(),
         commander_recvr,
         server_info,
+        buf,
     );
 
     let client_state = ProxyState::ShouldLog(h2req);
