@@ -1,10 +1,14 @@
 use std::path::PathBuf;
 
 use serde::Deserialize;
+use tokio::sync::mpsc::Sender;
 
 use crate::forward_info::ForwardInfo;
 use crate::id::SoldierId;
 use crate::proxy::ServerInfo;
+
+// Resolved log destination for this request.
+pub type HttpLogInfo = (usize, PathBuf, Sender<CommanderToHistory>);
 
 // ============================================================================
 // Internal IPC Messages (Commander to History)

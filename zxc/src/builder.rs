@@ -184,7 +184,7 @@ fn read_history_state(id: usize) -> Result<Vec<String>, Error> {
 ///
 /// # Steps
 ///
-/// 1. Serialize each line in the file to `HistoryEnum`.
+/// 1. Deserialize each line in the file to `HistoryEnum`.
 /// 2. Keep the line when the ID is absent or less than `max`.
 #[inline(always)]
 fn remove_unlogged<T>(file: T, max: usize) -> Vec<String>
@@ -220,15 +220,15 @@ mod tests {
     #[test]
     fn test_parse_history_state() {
         let datav = vec![
-            r#"{"Request":{"id":112,"method":"GET","host":"www.reddit.com","uri":"/robots.txt"}}"#,
-            r#"{"Request":{"id":113,"method":"GET","host":"www.reddit.com","uri":"/robots.txt"}}"#,
+            r#"{"Request":{"id":112,"method":"GET","host":"www.reddit.com","uri":"/robots.txt","protocol":"1.1"}}"#,
+            r#"{"Request":{"id":113,"method":"GET","host":"www.reddit.com","uri":"/robots.txt","protocol":"1.1"}}"#,
             r#"{"Response":{"id":112,"status":200,"length":538,"mime":"ukn"}}"#,
             r#"{"Response":{"id":113,"status":200,"length":538,"mime":"ukn"}}"#,
-            r#"{"Request":{"id":114,"method":"GET","host":"www.reddit.com","uri":"/robots.txt"}}"#,
+            r#"{"Request":{"id":114,"method":"GET","host":"www.reddit.com","uri":"/robots.txt","protocol":"1.1"}}"#,
             r#"{"Response":{"id":114,"status":200,"length":538,"mime":"ukn"}}"#,
-            r#"{"Request":{"id":115,"method":"GET","host":"www.reddit.com","uri":"/robots.txt"}}"#,
+            r#"{"Request":{"id":115,"method":"GET","host":"www.reddit.com","uri":"/robots.txt","protocol":"1.1"}}"#,
             r#"{"Response":{"id":115,"status":200,"length":538,"mime":"ukn"}}"#,
-            r#"{"Request":{"id":116,"method":"GET","host":"www.reddit.com","uri":"/robots.txt"}}"#,
+            r#"{"Request":{"id":116,"method":"GET","host":"www.reddit.com","uri":"/robots.txt","protocol":"1.1"}}"#,
             r#"{"Response":{"id":116,"status":200,"length":538,"mime":"ukn"}}"#,
         ];
         let data = datav.join("\n");

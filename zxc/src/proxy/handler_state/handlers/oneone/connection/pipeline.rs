@@ -174,6 +174,7 @@ impl<T, E> GetHistory for OneOneConn<T, E, OneRequestLine> {
         HistoryEnum::http_request(
             self.log_id,
             &self.server_info,
+            version_label(req.version()),
             method,
             req.uri_as_string(),
         )

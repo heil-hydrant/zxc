@@ -1,5 +1,4 @@
 use std::fmt::{Debug, Display, Formatter};
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use thiserror::Error;
@@ -9,7 +8,7 @@ use tokio_rustls::rustls::ServerConfig;
 use tokio_rustls::rustls::client::WebPkiServerVerifier;
 
 use crate::commander::CertError;
-use crate::history::CommanderToHistory;
+use crate::history::{CommanderToHistory, HttpLogInfo};
 use crate::interceptor::ResumeInfo;
 
 pub enum CommanderResponse {
@@ -17,7 +16,7 @@ pub enum CommanderResponse {
     Verifier(Arc<WebPkiServerVerifier>),
     ServerConfig(Option<Arc<ServerConfig>>),
     NewCertificate(Result<Arc<ServerConfig>, CertError>),
-    HttpLog(Option<(usize, PathBuf, Sender<CommanderToHistory>)>),
+    HttpLog(Option<HttpLogInfo>),
     Resume(Option<ResumeInfo>),
     WsProxyReply(bool),
     WsRegisterReply((Receiver<CommanderResponse>, Sender<CommanderToHistory>)),
@@ -117,9 +116,7 @@ impl TryFrom<CommanderResponse> for Result<Arc<ServerConfig>, CertError> {
     }
 }
 
-impl TryFrom<CommanderResponse>
-    for Option<(usize, PathBuf, Sender<CommanderToHistory>)>
-{
+impl TryFrom<CommanderResponse> for Option<HttpLogInfo> {
     type Error = WrongMessage;
 
     fn try_from(value: CommanderResponse) -> Result<Self, Self::Error> {

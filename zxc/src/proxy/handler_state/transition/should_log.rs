@@ -72,7 +72,7 @@ where
 // Associated type:
 //     LogResult   : type of the result of the log query
 //
-//         http    => (usize, PathBuf, Sender<CommanderToHistory>)
+//         http    => HttpLogInfo
 //         ws      => usize
 
 pub trait ShouldLog {
@@ -123,7 +123,7 @@ impl<T> ShouldLog for T
 where
     T: HttpRequestLog,
 {
-    type LogResult = (usize, PathBuf, Sender<CommanderToHistory>);
+    type LogResult = HttpLogInfo;
 
     fn commander_log_request(&self) -> Option<CommanderRequest> {
         self.http_commander_log_request()
@@ -136,14 +136,7 @@ where
         response.try_into()
     }
 
-    fn update_path(
-        &mut self,
-        (index, path, history_sender): (
-            usize,
-            PathBuf,
-            Sender<CommanderToHistory>,
-        ),
-    ) {
+    fn update_path(&mut self, (index, path, history_sender): Self::LogResult) {
         *self.log_id_mut() = index;
         *self.path_mut() = Some(path);
         *self.history_sendr_mut() = Some(history_sender);

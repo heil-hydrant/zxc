@@ -141,6 +141,7 @@ impl GetHistory for TwoConn<RequestLine> {
         HistoryEnum::http_request(
             self.log_id,
             &self.server_info,
+            "2",
             msg.method().as_str(),
             msg.path_and_query().as_str(),
         )

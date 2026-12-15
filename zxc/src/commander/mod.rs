@@ -29,7 +29,7 @@ use self::soldiers::Soldiers;
 use crate::config::{Config, parse_global_config, parse_local_config};
 use crate::file_types::FileType;
 use crate::forward_info::{ForwardInfo, Module};
-use crate::history::{CommanderToHistory, HistoryUIOps};
+use crate::history::{CommanderToHistory, HistoryUIOps, HttpLogInfo};
 use crate::id::SoldierId;
 use crate::interceptor::InterUIOps;
 
@@ -273,7 +273,7 @@ impl Commander {
     async fn get_http_log_path(
         &mut self,
         id: SoldierId,
-    ) -> Option<(usize, PathBuf, Sender<CommanderToHistory>)> {
+    ) -> Option<HttpLogInfo> {
         let (index, path) = create_http_log_dir(
             self.comm_history.path(),
             self.comm_history.http_log_index,

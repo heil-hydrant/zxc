@@ -412,6 +412,10 @@ AddScode <scode>        | Add Command argument to status code scope<br>Use 'x' i
 ClearScode              | Clear status code scope
 EditScode               | Edit status code scope in popup
 ShowScode               | Show status code scope in popup<br>Use `q` to close popup
+AddToVersionScope       | Add HTTP version in current line to view scope
+ClearVersionScope       | Clear version view scope list
+EditVersionScope        | Edit version scope in popup<br>Only numeric version strings are kept
+ShowVersionScope        | Show version scope list in popup<br>Use `q` to close popup
 AddToUriScope           | Add uri in current line to view scope
 ClearUriScope           | Clear uri view scope list
 EditUriScope            | Edit uri scope in a popup<br>Supports Vim Regex<br>To match as regex add prefix `/r `

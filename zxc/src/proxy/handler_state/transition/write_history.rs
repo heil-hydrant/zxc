@@ -1,10 +1,33 @@
 use std::borrow::Cow;
 use std::fmt::Display;
 
+use header_plz::Version;
 use serde::{Deserialize, Serialize};
+use tokio::sync::mpsc::Sender;
+use tracing::trace;
 
-use crate::history::*;
+use crate::history::CommanderToHistory;
 use crate::proxy::prelude::*;
+
+pub trait GetHistory {
+    fn get_history(&self) -> HistoryEnum<'_>;
+}
+
+pub trait SendHistory {
+    fn get_sender(&self) -> &Sender<CommanderToHistory>;
+}
+
+pub async fn write_history<T>(
+    conn: T,
+) -> Result<ProxyState<T>, ProxyStateError>
+where
+    T: GetHistory + SendHistory,
+{
+    let history: CommanderToHistory = conn.get_history().try_into()?;
+    conn.get_sender().send(history).await?;
+    trace!("history written");
+    Ok(ProxyState::Log(conn))
+}
 
 #[derive(Debug, Serialize, Deserialize)]
 pub enum HistoryEnum<'a> {
@@ -26,6 +49,7 @@ impl<'a> HistoryEnum<'a> {
     pub fn http_request<M, U>(
         id: usize,
         server_info: &ServerInfo,
+        protocol: &'a str,
         method: M,
         uri: U,
     ) -> Self
@@ -39,6 +63,7 @@ impl<'a> HistoryEnum<'a> {
             server_info.scheme(),
             server_info.address_to_string(),
             uri.into(),
+            protocol,
         ))
     }
 
@@ -72,7 +97,7 @@ impl TryFrom<HistoryEnum<'_>> for CommanderToHistory {
 }
 
 /// Serialized as `{"Request":{"id":1,"method":"GET","http":bool,
-/// "host":"www.google.com","uri":"/robots.txt"}}`.
+/// "host":"www.google.com","uri":"/robots.txt","protocol":"1.1"}}`.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct RequestHistory<'a> {
     id: usize,
@@ -81,6 +106,7 @@ pub struct RequestHistory<'a> {
     http: Option<bool>,
     host: String,
     uri: Cow<'a, str>,
+    protocol: Cow<'a, str>,
 }
 
 impl<'a> RequestHistory<'a> {
@@ -90,6 +116,7 @@ impl<'a> RequestHistory<'a> {
         scheme: Scheme,
         host: String,
         uri: Cow<'a, str>,
+        protocol: &'a str,
     ) -> RequestHistory<'a> {
         RequestHistory {
             id,
@@ -97,6 +124,7 @@ impl<'a> RequestHistory<'a> {
             method,
             host,
             uri,
+            protocol: Cow::Borrowed(protocol),
         }
     }
 }
@@ -153,6 +181,16 @@ impl Display for WsHistory {
     }
 }
 
+pub fn version_label(version: Option<Version>) -> &'static str {
+    match version {
+        Some(Version::H09) => "0.9",
+        Some(Version::H10) => "1.0",
+        Some(Version::H2) => "2",
+        Some(Version::H3) => "3",
+        Some(Version::H11) | None => "1.1",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,12 +203,13 @@ mod tests {
             Scheme::Http,
             "www.google.com".to_owned(),
             "/robots.txt".to_owned().into(),
+            "1.1",
         );
         let his = HistoryEnum::Request(req_history);
         let out = serde_json::to_string(&his).unwrap();
         assert_eq!(
             out,
-            r#"{"Request":{"id":1,"method":"GET","http":true,"host":"www.google.com","uri":"/robots.txt"}}"#
+            r#"{"Request":{"id":1,"method":"GET","http":true,"host":"www.google.com","uri":"/robots.txt","protocol":"1.1"}}"#
         );
     }
 
@@ -182,12 +221,13 @@ mod tests {
             Scheme::Https,
             "www.google.com".to_owned(),
             "/robots.txt".to_owned().into(),
+            "2",
         );
         let his = HistoryEnum::Request(req_history);
         let out = serde_json::to_string(&his).unwrap();
         assert_eq!(
             out,
-            r#"{"Request":{"id":1,"method":"GET","host":"www.google.com","uri":"/robots.txt"}}"#
+            r#"{"Request":{"id":1,"method":"GET","host":"www.google.com","uri":"/robots.txt","protocol":"2"}}"#
         );
     }
 
@@ -197,6 +237,30 @@ mod tests {
         let his = HistoryEnum::Response(res_history);
         let out = serde_json::to_string(&his).unwrap();
         assert_eq!(out, r#"{"Response":{"id":0,"status":200,"length":2000}}"#)
+    }
+
+    #[test]
+    fn test_request_history_http09_protocol() {
+        let req_history = RequestHistory::new(
+            1,
+            std::borrow::Cow::Borrowed("GET"),
+            Scheme::Http,
+            "example.com".to_owned(),
+            "/".to_owned().into(),
+            "0.9",
+        );
+        let his = HistoryEnum::Request(req_history);
+        let out = serde_json::to_string(&his).unwrap();
+        assert_eq!(
+            out,
+            r#"{"Request":{"id":1,"method":"GET","http":true,"host":"example.com","uri":"/","protocol":"0.9"}}"#
+        );
+    }
+
+    #[test]
+    fn test_old_history_without_protocol_is_rejected() {
+        let old = r#"{"Request":{"id":1,"method":"GET","http":true,"host":"example.com","uri":"/"}}"#;
+        assert!(serde_json::from_str::<HistoryEnum<'_>>(old).is_err());
     }
 
     #[test]
