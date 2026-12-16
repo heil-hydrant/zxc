@@ -161,6 +161,7 @@ using their respective aliases.
   - popupwin
   - terminal
   - timers
+  - conceal (optional, for `.his` column hiding and `g:uri_conceal`)
 * ffuf (optional, used by the Addons window)
 * sqlmap (optional, used by the Addons window)
 * column with `-o` support (optional for indenting history files; macOS needs Homebrew `util-linux`)
@@ -423,6 +424,8 @@ ShowUriScope            | Show uri scope list in a popup
 EditConfig              | Edit local config in popup <br>If the config is modified then reloaded automatically</br>
 ReloadConfig            | Manually Reload config
 ConcealUri              | Conceal URI column
+ViewColumns             | Open popup to view and toggle visible columns (`id` stays visible)
+ResetColumns            | Show all columns (`g:ColumnScope = []`)
 
 ### Note
 - Vim fold is used to apply filters. Use `zR` to open all folds.
@@ -435,9 +438,12 @@ ConcealUri              | Conceal URI column
 .*.google.com`
 
 #### Conceal
-For `his` filetype, the URI can be concealed. Set `g:conceal` variable in
-`.his` ftplugin to the number of characters to be concealed. Set the
-`conceallevel` in your vimrc to enable this feature.
+When Vim has `+conceal`, `.his` sets `'conceallevel'` itself:
+- **Column hiding:** Use `:ViewColumns` to view and toggle columns (`id` is
+  always visible), `:ResetColumns` to show all columns, or set
+  `g:ColumnScope`.
+- **URI truncation:** Set `g:uri_conceal` in `.his` ftplugin to the number of
+  leading URI characters kept visible (the rest of the URI is concealed).
 
 ### req [http request]
 Command             | Description
@@ -608,6 +614,8 @@ Variables           | Description
 :--------           | :----------
 g:popup_options     | Options passed to vim's `popup_create-arguments`.
 g:timeout           | The time to wait for a response from zxc when blocking.<br>Default 5000 ms
+g:ColumnScope       | List of visible `.his` column names (`[]` = all; `id` always shown).
+g:uri_conceal       | Leading URI characters kept visible in `.his`.
 
 Example ftplugin links
 Link                | For

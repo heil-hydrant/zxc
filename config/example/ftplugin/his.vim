@@ -26,4 +26,6 @@ nnoremap <buffer><silent><leader>ss :ShowScode<CR>
 nnoremap <buffer><silent><leader>ec :EditConfig<CR>
 nnoremap <buffer><silent><leader>rc :ReloadConfig<CR>
 
-let g:conceal=50
+" Keep the first 50 URI characters visible; the .his window sets
+" 'conceallevel' itself when Vim has +conceal.
+let g:uri_conceal=50

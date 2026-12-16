@@ -16,6 +16,14 @@ do
 	fi
 done
 
+if vim --version | grep -q -- "+conceal"
+then
+	echo "vim +conceal feature........found"
+else
+	echo "vim +conceal feature........not found (optional)" >&2
+	echo "Error: column hiding in .his may not work." >&2
+fi
+
 # Check whether unix socket feature present
 # Ubuntu uses vim 8.x version
 if ! vim --clean -es \
