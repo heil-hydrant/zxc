@@ -40,22 +40,23 @@ impl CommanderResponse {
 
 impl Display for CommanderResponse {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        use CommanderResponse::*;
         match self {
-            CommanderResponse::ClientConfig(_) => write!(f, "ClientConfig"),
-            CommanderResponse::Verifier(_) => write!(f, "Verifier"),
-            CommanderResponse::ServerConfig(_) => write!(f, "ServerConfig"),
-            CommanderResponse::NewCertificate(_) => {
+            ClientConfig(_) => write!(f, "ClientConfig"),
+            Verifier(_) => write!(f, "Verifier"),
+            ServerConfig(_) => write!(f, "ServerConfig"),
+            NewCertificate(_) => {
                 write!(f, "NewCertificate")
             }
-            CommanderResponse::HttpLog(_) => write!(f, "HttpLog"),
-            CommanderResponse::Resume(_) => write!(f, "Resume"),
-            CommanderResponse::WsProxyReply(_) => write!(f, "WsProxyReply"),
-            CommanderResponse::WsRegisterReply(..) => {
+            HttpLog(_) => write!(f, "HttpLog"),
+            Resume(_) => write!(f, "Resume"),
+            WsProxyReply(_) => write!(f, "WsProxyReply"),
+            WsRegisterReply(..) => {
                 write!(f, "WsRegisterReply")
             }
-            CommanderResponse::WsLog(_) => write!(f, "WsLog"),
-            CommanderResponse::WsInterceptReply(_) => write!(f, "WsIntercept"),
-            CommanderResponse::Drop => write!(f, "Drop"),
+            WsLog(_) => write!(f, "WsLog"),
+            WsInterceptReply(_) => write!(f, "WsIntercept"),
+            Drop => write!(f, "Drop"),
         }
     }
 }

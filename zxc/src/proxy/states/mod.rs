@@ -98,8 +98,9 @@ where
     type Error = StateError;
 
     async fn next(self) -> Result<Self, StateError> {
+        use ConnectionState::*;
         match self {
-            Self::ReadInitialClientData(mut conn) => {
+            ReadInitialClientData(mut conn) => {
                 let request = read_http::<T, OneRequestLine>(
                     &mut conn.reader,
                     &mut conn.buf,
@@ -107,19 +108,19 @@ where
                 .await
                 .map_err(StateError::InitialRead)?;
                 conn.request = Some(request);
-                Ok(Self::DetermineEncryption(conn))
+                Ok(DetermineEncryption(conn))
             }
-            Self::DetermineEncryption(conn) => {
+            DetermineEncryption(conn) => {
                 // Safe to unwrap request as it has been set in previous state
                 let tls = conn
                     .request
                     .as_ref()
                     .unwrap()
                     .is_connect_request();
-                Ok(Self::DetermineServer(conn, tls))
+                Ok(DetermineServer(conn, tls))
             }
 
-            Self::DetermineServer(mut conn, tls) => {
+            DetermineServer(mut conn, tls) => {
                 // Safe to unwrap request as it has been set in Read Initial
                 // Client Data
                 let addr = get_address(
@@ -132,17 +133,17 @@ where
                 )?;
                 let server_info = ServerInfo::new(addr, tls, None);
                 trace!("{}", server_info);
-                Ok(Self::EstablishServerConnection(conn, server_info))
+                Ok(EstablishServerConnection(conn, server_info))
             }
 
-            Self::EstablishServerConnection(conn, server_info) => {
+            EstablishServerConnection(conn, server_info) => {
                 let stream =
                     establish_connection(server_info.address()).await?;
                 let conn = Connection::from((conn, stream));
-                Ok(Self::ShouldProxy(conn, server_info))
+                Ok(ShouldProxy(conn, server_info))
             }
 
-            Self::ShouldProxy(conn, server_info) => {
+            ShouldProxy(conn, server_info) => {
                 let (tx, rx) = tokio::sync::oneshot::channel();
                 let request = CommanderRequest::ShouldProxy(
                     conn.id,
@@ -154,9 +155,9 @@ where
                 match rx.await? {
                     Some(recvr) => {
                         if server_info.is_tls() {
-                            Ok(Self::ClientHandShake(conn, recvr, server_info))
+                            Ok(ClientHandShake(conn, recvr, server_info))
                         } else {
-                            Ok(Self::HandleTcp(
+                            Ok(HandleTcp(
                                 conn,
                                 recvr,
                                 server_info,
@@ -164,11 +165,11 @@ where
                             ))
                         }
                     }
-                    _ => Ok(Self::Relay(conn, server_info)),
+                    _ => Ok(Relay(conn, server_info)),
                 }
             }
 
-            Self::Relay(mut conn, server_info) => {
+            Relay(mut conn, server_info) => {
                 if server_info.is_tls() {
                     write_and_flush(&mut conn.reader, PROXY_ESTABLISHED)
                         .await
@@ -188,55 +189,50 @@ where
                     CAPACITY_2MB,
                 )
                 .await;
-                Ok(Self::End)
+                Ok(End)
             }
 
-            Self::ClientHandShake(mut conn, recvr, server_info) => {
+            ClientHandShake(mut conn, recvr, server_info) => {
                 write_and_flush(&mut conn.reader, PROXY_ESTABLISHED)
                     .await
                     .map_err(StateError::ClientWrite)?;
                 let conn = conn.perform_handshake().await?;
-                Ok(Self::EncryptServer(conn, recvr, server_info))
+                Ok(EncryptServer(conn, recvr, server_info))
             }
 
-            Self::EncryptServer(conn, mut recvr, mut server_info) => {
+            EncryptServer(conn, mut recvr, mut server_info) => {
                 let conn = conn
                     .encrypt_server(&mut recvr, &mut server_info)
                     .await?;
-                Ok(Self::CompleteHandshake(conn, recvr, server_info))
+                Ok(CompleteHandshake(conn, recvr, server_info))
             }
 
-            Self::CompleteHandshake(conn, mut recvr, server_info) => {
+            CompleteHandshake(conn, mut recvr, server_info) => {
                 let (conn, alpn) = conn
                     .complete_handshake(&mut recvr, &server_info)
                     .await?;
-                Ok(Self::HandleTls(conn, recvr, server_info, alpn.into()))
+                Ok(HandleTls(conn, recvr, server_info, alpn.into()))
             }
 
-            Self::HandleTls(conn, recvr, server_info, protocol) => {
-                match protocol {
-                    Protocol::OneOne => {
-                        let mut client =
-                            OneOneConn::<_, _, OneRequestLine>::from((
-                                conn,
-                                recvr,
-                                server_info,
-                            ));
-                        client.msg.take();
-                        let client_state = ProxyState::Receive(client);
-                        handle_http(client_state).await
-                    }
-                    Protocol::Two => {
-                        if let Err(e) = handle_http2(conn, server_info).await {
-                            tracing::error!("h2 connection error| {e}");
-                        }
-                        Ok(Self::End)
-                    }
-                    Protocol::Websocket => unreachable!(),
+            HandleTls(conn, recvr, server_info, protocol) => match protocol {
+                Protocol::OneOne => {
+                    let mut client = OneOneConn::<_, _, OneRequestLine>::from(
+                        (conn, recvr, server_info),
+                    );
+                    client.msg.take();
+                    let client_state = ProxyState::Receive(client);
+                    handle_http(client_state).await
                 }
-            }
+                Protocol::Two => {
+                    if let Err(e) = handle_http2(conn, server_info).await {
+                        tracing::error!("h2 connection error| {e}");
+                    }
+                    Ok(End)
+                }
+                Protocol::Websocket => unreachable!(),
+            },
 
-            Self::HandleTcp(conn, recvr, server_info, _protocol) => {
+            HandleTcp(conn, recvr, server_info, _protocol) => {
                 let client = OneOneConn::<_, _, OneRequestLine>::from((
                     conn,
                     recvr,
@@ -246,42 +242,39 @@ where
                 handle_http(client_state).await
             }
 
-            Self::EstablishTlsTcp(conn, addinfo) => {
+            EstablishTlsTcp(conn, addinfo) => {
                 let tcp = establish_connection(addinfo.address()).await?;
                 let conn = Connection::from((conn, tcp));
-                Ok(Self::HandleTlsTcp(conn, addinfo))
+                Ok(HandleTlsTcp(conn, addinfo))
             }
 
-            Self::HandleTlsTcp(conn, addinfo) => {
+            HandleTlsTcp(conn, addinfo) => {
                 let oneone =
                     OneOneConn::<_, _, OneRequestLine>::from((conn, addinfo));
                 let client_state = ProxyState::Send(oneone);
                 handle_http(client_state).await
             }
 
-            Self::EstablishTcpTls(mut conn, mut addinfo) => {
-                let tcp = establish_connection(addinfo.address()).await?;
-                let sni = addinfo.sni_or_host()?;
-                let tls = server_encrypt(
-                    conn.id,
+            EstablishTcpTls(mut conn, mut addinfo) => {
+                let tls = establish_tls(
+                    SoldierId::Connection(conn.id),
                     &mut conn.commander,
                     &mut addinfo.receiver,
-                    sni,
-                    tcp,
-                    true, // HTTP/1.1 pipeline: negotiate h1 only
+                    &addinfo.server_info,
+                    Alpn::Http1,
                 )
                 .await?;
                 let conn = Connection::from((conn, tls));
-                Ok(Self::HandleTcpTls(conn, addinfo))
+                Ok(HandleTcpTls(conn, addinfo))
             }
 
-            Self::HandleTcpTls(conn, addinfo) => {
+            HandleTcpTls(conn, addinfo) => {
                 let oneone =
                     OneOneConn::<_, _, OneRequestLine>::from((conn, addinfo));
                 let client_state = ProxyState::Send(oneone);
                 handle_http(client_state).await
             }
-            Self::End => Ok(Self::End),
+            End => Ok(End),
         }
     }
 
@@ -292,29 +285,30 @@ where
 
 impl<T> Display for ConnectionState<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use ConnectionState::*;
         match self {
-            Self::ReadInitialClientData(_) => write!(f, "initial_read"),
-            Self::DetermineEncryption(_) => write!(f, "encryption"),
-            Self::DetermineServer(..) => write!(f, "server"),
-            Self::EstablishServerConnection(..) => write!(f, "server conn"),
-            Self::ShouldProxy(..) => write!(f, "should_proxy"),
-            Self::Relay(..) => write!(f, "relay"),
-            Self::ClientHandShake(..) => write!(f, "client_handshake"),
-            Self::EncryptServer(..) => write!(f, "server_encrypt"),
-            Self::CompleteHandshake(..) => write!(f, "client_encrypt"),
-            Self::HandleTls(_, _, info, _)
-            | Self::HandleTcp(_, _, info, _) => write!(f, "{info}"),
-            Self::HandleTlsTcp(_, addinfo)
-            | Self::HandleTcpTls(_, addinfo) => {
+            ReadInitialClientData(_) => write!(f, "initial_read"),
+            DetermineEncryption(_) => write!(f, "encryption"),
+            DetermineServer(..) => write!(f, "server"),
+            EstablishServerConnection(..) => write!(f, "server conn"),
+            ShouldProxy(..) => write!(f, "should_proxy"),
+            Relay(..) => write!(f, "relay"),
+            ClientHandShake(..) => write!(f, "client_handshake"),
+            EncryptServer(..) => write!(f, "server_encrypt"),
+            CompleteHandshake(..) => write!(f, "client_encrypt"),
+            HandleTls(_, _, info, _) | HandleTcp(_, _, info, _) => {
+                write!(f, "{info}")
+            }
+            HandleTlsTcp(_, addinfo) | HandleTcpTls(_, addinfo) => {
                 write!(f, "{}", addinfo.server_info)
             }
-            Self::EstablishTlsTcp(_, addinfo) => {
+            EstablishTlsTcp(_, addinfo) => {
                 write!(f, "establish_tls_tcp| {}", addinfo.server_info)
             }
-            Self::EstablishTcpTls(_, addinfo) => {
+            EstablishTcpTls(_, addinfo) => {
                 write!(f, "establish_tcp_tls| {}", addinfo.server_info)
             }
-            Self::End => Ok(()),
+            End => Ok(()),
         }
     }
 }

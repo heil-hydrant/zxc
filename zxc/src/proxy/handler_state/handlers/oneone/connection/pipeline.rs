@@ -331,16 +331,13 @@ where
     }
 
     async fn reconnect(&mut self) -> Result<(), ProxyStateError> {
-        let tcp = establish_connection(self.address()).await?;
         trace!("Reconnected");
-        let server_name = self.server_info.sni_or_host()?;
-        let tls = server_encrypt(
-            self.id.conn_id(),
+        let tls = establish_tls(
+            self.id,
             &mut self.commander_sendr,
             &mut self.commander_recvr,
-            server_name,
-            tcp,
-            true, // HTTP/1.1 pipeline: negotiate h1 only
+            &self.server_info,
+            Alpn::Http1,
         )
         .await?;
         trace!("Encrypted");

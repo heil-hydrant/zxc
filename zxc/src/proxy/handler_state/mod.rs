@@ -32,7 +32,7 @@ pub enum ProxyState<T> {
     ReadModFile(T, ResumeInfo),
     UpdateMsg(T, BytesMut, ResumeInfo),
     ReWrite(T, ResumeInfo),
-    NewConnection(T, ServerInfoJson), // http/1 reconnect; h2 currently ignored
+    NewConnection(T, ServerInfoJson), // reconnect to a new upstream destination
     Send(T),
     Drop(T),
     End(T),
@@ -71,40 +71,39 @@ where
     where
         Self: Sized,
     {
+        use ProxyState::*;
         match self {
             // 1. Read -> ShouldLog | ServerClose
-            Self::Receive(conn) => conn.read().await.map_err(Into::into),
+            Receive(conn) => conn.read().await.map_err(Into::into),
             // 2. ShouldLog -> WriteHistory | Send
-            Self::ShouldLog(conn) => should_log(conn).await,
+            ShouldLog(conn) => should_log(conn).await,
             // 3. WriteHistory -> Log
-            Self::WriteHistory(conn) => write_history(conn).await,
+            WriteHistory(conn) => write_history(conn).await,
             // 4. Log -> ShouldIntercept
-            Self::Log(conn) => write_log(conn).await,
+            Log(conn) => write_log(conn).await,
             // 5. ShouldIntercept -> Intercept | Send
-            Self::ShouldIntercept(conn) => should_intercept(conn).await,
+            ShouldIntercept(conn) => should_intercept(conn).await,
             // 6. Intercept -> ResumeIntercept | Drop
-            Self::Intercept(conn) => intercept(conn).await,
+            Intercept(conn) => intercept(conn).await,
             // 7. Drop -> End
-            Self::Drop(conn) => {
+            Drop(conn) => {
                 T::continue_on_drop()?;
-                Ok(Self::Receive(conn))
+                Ok(Receive(conn))
             }
             // 8. ResumeIntercept -> ReadModFile | NewConnection | Send
-            Self::ResumeIntercept(conn) => resume_intercept(conn).await,
+            ResumeIntercept(conn) => resume_intercept(conn).await,
             // 9. ReadModFile -> UpdateFrame | Send
-            Self::ReadModFile(conn, resume_info) => {
+            ReadModFile(conn, resume_info) => {
                 read_mod_file(conn, resume_info).await
             }
             // 10. UpdateFrame -> ReWrite | Send
-            Self::UpdateMsg(conn, buf, resume_info) => {
+            UpdateMsg(conn, buf, resume_info) => {
                 update_msg(conn, buf, resume_info)
             }
             // 11. ReWrite -> Send
-            Self::ReWrite(conn, resume_info) => {
-                rewrite_log(conn, resume_info).await
-            }
+            ReWrite(conn, resume_info) => rewrite_log(conn, resume_info).await,
             // 12. Send -> End | ReadFail | Read (full duplex)
-            Self::Send(conn) => conn.write().await.map_err(Into::into),
+            Send(conn) => conn.write().await.map_err(Into::into),
             _ => Ok(self),
         }
     }
@@ -121,23 +120,24 @@ where
     T: GetRole,
 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use ProxyState::*;
         let (conn, val) = match self {
-            Self::Receive(conn) => (conn, "receive"),
-            Self::ShouldLog(conn) => (conn, "should_log"),
-            Self::WriteHistory(conn) => (conn, "write_history"),
-            Self::Log(conn) => (conn, "log"),
-            Self::ShouldIntercept(conn) => (conn, "should_intercept"),
-            Self::Intercept(conn) => (conn, "intercept"),
-            Self::ResumeIntercept(conn) => (conn, "resume_intercept"),
-            Self::ReadModFile(conn, _) => (conn, "read_mod_file"),
-            Self::UpdateMsg(conn, ..) => (conn, "update_frame"),
-            Self::ReWrite(conn, _) => (conn, "rewrite"),
-            Self::Send(conn) => (conn, "send"),
-            Self::SwitchProtocol(conn, _) => (conn, "switch_protocol"),
-            Self::Drop(conn) => (conn, "drop"),
-            Self::End(conn) => (conn, "end"),
-            Self::NewConnection(conn, _) => (conn, "new_connection"),
-            Self::ServerClose(conn, _) => (conn, "server_close"),
+            Receive(conn) => (conn, "receive"),
+            ShouldLog(conn) => (conn, "should_log"),
+            WriteHistory(conn) => (conn, "write_history"),
+            Log(conn) => (conn, "log"),
+            ShouldIntercept(conn) => (conn, "should_intercept"),
+            Intercept(conn) => (conn, "intercept"),
+            ResumeIntercept(conn) => (conn, "resume_intercept"),
+            ReadModFile(conn, _) => (conn, "read_mod_file"),
+            UpdateMsg(conn, ..) => (conn, "update_frame"),
+            ReWrite(conn, _) => (conn, "rewrite"),
+            Send(conn) => (conn, "send"),
+            SwitchProtocol(conn, _) => (conn, "switch_protocol"),
+            Drop(conn) => (conn, "drop"),
+            End(conn) => (conn, "end"),
+            NewConnection(conn, _) => (conn, "new_connection"),
+            ServerClose(conn, _) => (conn, "server_close"),
         };
         write!(f, "[{}::{}]", conn.role(), val)
     }

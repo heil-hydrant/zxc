@@ -71,8 +71,9 @@ impl Commander {
         &mut self,
         request: CommanderRequest,
     ) -> Result<(), CommunicateError> {
+        use CommanderRequest::*;
         match request {
-            CommanderRequest::ShouldProxy(id, host, tx) => {
+            ShouldProxy(id, host, tx) => {
                 let should_proxy = self
                     .config
                     .as_ref()
@@ -88,7 +89,7 @@ impl Commander {
                     .map_err(|_| CommunicateError::ShouldProxy)
             }
 
-            CommanderRequest::H2StreamRegister(id, tx) => {
+            H2StreamRegister(id, tx) => {
                 trace!("h2 stream registered | {id}");
                 let rx = match id {
                     SoldierId::H2Stream {
@@ -105,21 +106,21 @@ impl Commander {
                     .map_err(|_| CommunicateError::H2StreamRegister)
             }
 
-            CommanderRequest::WsLog(id, role) => {
+            WsLog(id, role) => {
                 trace!("wslog| {}| {}", id, role);
                 self.soldiers
                     .send_ws_log(id, role)
                     .await
             }
 
-            CommanderRequest::ShouldInterceptWsRespone(id) => {
+            ShouldInterceptWsRespone(id) => {
                 trace!("should intercept ws response");
                 self.soldiers
                     .ws_send_should_intercept_response(id)
                     .await
             }
 
-            CommanderRequest::Intercept(id, info) => {
+            Intercept(id, info) => {
                 if !self.comm_interceptor.status() {
                     trace!("interceptor off");
                     let response = CommanderResponse::Resume(None);
@@ -136,7 +137,7 @@ impl Commander {
                 Ok(())
             }
 
-            CommanderRequest::WsRegister(id) => {
+            WsRegister(id) => {
                 let conn_id = id.conn_id();
                 let server_sender = self.soldiers.pop_http_sender(conn_id)?;
 
@@ -153,7 +154,7 @@ impl Commander {
                 Ok(())
             }
 
-            CommanderRequest::Close(id) => {
+            Close(id) => {
                 self.comm_interceptor.purge_soldier(id);
                 if self.soldiers.remove_from_http_store(id) {
                     trace!("removed| http| {}", id);
@@ -169,27 +170,19 @@ impl Commander {
             }
             _ => {
                 let (id, response) = match request {
-                    CommanderRequest::GetClientConnector(id) => {
+                    GetClientConnector(id) => {
                         let connector = self.captain_crypto.get_connector();
-                        (
-                            SoldierId::Connection(id),
-                            CommanderResponse::ClientConfig(connector),
-                        )
+                        (id, CommanderResponse::ClientConfig(connector))
                     }
 
-                    CommanderRequest::GetVerifier(id) => {
+                    GetVerifier(id) => {
                         let verifier = self.captain_crypto.get_verifier();
                         (
                             SoldierId::Connection(id),
                             CommanderResponse::Verifier(verifier),
                         )
                     }
-                    CommanderRequest::CheckServerConfigCache(
-                        id,
-                        verified,
-                        digest,
-                        alpn,
-                    ) => {
+                    CheckServerConfigCache(id, verified, digest, alpn) => {
                         let config = self
                             .captain_crypto
                             .check_server_config_cache(verified, digest, alpn);
@@ -202,13 +195,7 @@ impl Commander {
                         (SoldierId::Connection(id), response)
                     }
 
-                    CommanderRequest::GetServerConfig(
-                        id,
-                        verified,
-                        digest,
-                        cert,
-                        alpn,
-                    ) => {
+                    GetServerConfig(id, verified, digest, cert, alpn) => {
                         let result = self
                             .captain_crypto
                             .get_server_config(verified, digest, cert, alpn);
@@ -217,7 +204,7 @@ impl Commander {
                         (SoldierId::Connection(id), response)
                     }
 
-                    CommanderRequest::ShouldLogHttp(id, ext) => {
+                    ShouldLogHttp(id, ext) => {
                         let result = self
                             .config
                             .as_ref()
@@ -233,7 +220,7 @@ impl Commander {
                         (id, response)
                     }
 
-                    CommanderRequest::ShouldLogHttpCt(id, ct) => {
+                    ShouldLogHttpCt(id, ct) => {
                         let result =
                             self.config
                                 .as_ref()
@@ -253,7 +240,7 @@ impl Commander {
                         (id, response)
                     }
 
-                    CommanderRequest::ShouldProxyWs(id) => {
+                    ShouldProxyWs(id) => {
                         let result = self
                             .config
                             .as_ref()

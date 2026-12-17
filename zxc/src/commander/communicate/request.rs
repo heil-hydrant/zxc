@@ -17,7 +17,7 @@ pub enum CommanderRequest {
     ),
     // ----- Encryption -----
     // Client
-    GetClientConnector(usize),
+    GetClientConnector(SoldierId),
     // Server
     GetVerifier(usize),
     CheckServerConfigCache(usize, bool, CertDigest, Alpn),

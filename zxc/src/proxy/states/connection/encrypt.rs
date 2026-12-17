@@ -17,6 +17,7 @@ pub use tokio_rustls::server::TlsStream as ServerTlsStream;
 use tokio_rustls::{LazyConfigAcceptor, StartHandshake, TlsConnector};
 
 use crate::commander::*;
+use crate::io::socket::{ConnectError, establish_connection};
 use crate::proxy::prelude::*;
 
 const COMPLETE_HANDSHAKE: &str = "Complete Handshake";
@@ -156,17 +157,22 @@ where
             .alpn()
             .map(|mut protos| !protos.any(|p| p == ALPN_H2))
             .unwrap_or(true);
+        let alpn = if only_h1 {
+            Alpn::Http1
+        } else {
+            Alpn::None
+        };
         let server_name: ServerName = server_info
             .address()
             .parse_sni(sni)?
             .to_owned();
         let stream = server_encrypt(
-            self.id,
+            SoldierId::Connection(self.id),
             &mut self.commander,
             recvr,
             server_name.clone(),
             self.writer,
-            only_h1,
+            alpn,
         )
         .await?;
 
@@ -185,6 +191,10 @@ where
 #[derive(Debug, Error)]
 pub enum ServerEncryptError {
     #[error(transparent)]
+    Address(#[from] AddressError),
+    #[error(transparent)]
+    Connect(#[from] ConnectError),
+    #[error(transparent)]
     Commander(#[from] CommanderError),
     #[error("server encryption: {0}")]
     Io(#[from] io::Error),
@@ -202,28 +212,52 @@ impl From<WrongMessage> for ServerEncryptError {
     }
 }
 
+pub async fn connect_tls(
+    connector: Arc<TlsConnector>,
+    server_name: ServerName<'static>,
+    stream: TcpStream,
+    alpn: Alpn,
+) -> Result<TlsStream<TcpStream>, io::Error> {
+    match alpn {
+        Alpn::Http1 => connector
+            .with_alpn(vec![ALPN_H1.to_vec()])
+            .connect(server_name, stream),
+        Alpn::H2 => connector
+            .with_alpn(vec![ALPN_H2.to_vec()])
+            .connect(server_name, stream),
+        Alpn::None => connector.connect(server_name, stream),
+    }
+    .await
+}
+
 pub async fn server_encrypt(
-    id: usize,
+    id: SoldierId,
     sender: &mut Sender<CommanderRequest>,
     recvr: &mut Receiver<CommanderResponse>,
     server_name: ServerName<'static>,
     stream: TcpStream,
-    only_h1: bool,
+    alpn: Alpn,
 ) -> Result<TlsStream<TcpStream>, ServerEncryptError> {
     let req = CommanderRequest::GetClientConnector(id);
     sender.send(req).await?;
-    let res = recvr
+    let connector = recvr
         .recv()
         .await
-        .ok_or(CommanderError::Recv)?;
-    let connector = Arc::<TlsConnector>::try_from(res)?;
-    if only_h1 {
-        connector
-            .with_alpn(vec![ALPN_H1.to_vec()])
-            .connect(server_name, stream)
-    } else {
-        connector.connect(server_name, stream)
-    }
-    .await
-    .map_err(Into::into)
+        .ok_or(CommanderError::Recv)?
+        .try_into()?;
+    connect_tls(connector, server_name, stream, alpn)
+        .await
+        .map_err(Into::into)
+}
+
+pub async fn establish_tls(
+    id: SoldierId,
+    sender: &mut Sender<CommanderRequest>,
+    recvr: &mut Receiver<CommanderResponse>,
+    server_info: &ServerInfo,
+    alpn: Alpn,
+) -> Result<TlsStream<TcpStream>, ServerEncryptError> {
+    let stream = establish_connection(server_info.address()).await?;
+    let sni = server_info.sni_or_host()?;
+    server_encrypt(id, sender, recvr, sni, stream, alpn).await
 }

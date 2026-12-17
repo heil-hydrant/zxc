@@ -14,6 +14,6 @@ pub use crate::proxy::server_info::scheme::Scheme;
 pub use crate::proxy::states::ConnectionState;
 pub use crate::proxy::states::connection::Connection;
 pub use crate::proxy::states::connection::encrypt::{
-    ServerEncryptError, server_encrypt
+    ServerEncryptError, establish_tls
 };
 pub use crate::proxy::states::error::StateError;

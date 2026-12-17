@@ -8,11 +8,13 @@ use tokio::sync::oneshot;
 use tokio::task::{Id, JoinSet};
 use tracing::{Instrument, error, trace};
 use two_plz::client::{ClientBuilder, SendRequest};
+use two_plz::error::Reason;
 use two_plz::server::{SendResponse, ServerBuilder};
 
 use super::connection::TwoConn;
 use super::decompress;
 use super::error::Http2Error;
+use super::upstream::connect_h2;
 use crate::async_step::async_run;
 use crate::commander::*;
 use crate::io::file_attr::set_h2_attr;
@@ -180,30 +182,70 @@ async fn handle_stream(
 
     let client_state = ProxyState::ShouldLog(h2req);
     let client_state = async_run(client_state).await?;
-    let req = match client_state {
-        ProxyState::End(conn) => conn,
-        ProxyState::NewConnection(conn, _) => {
-            // HTTP/2 reissue is not implemented yet. Ignore the requested
-            // destination change and send on the existing upstream connection.
-            trace!("h2 new connection ignored | {soldier_id}");
-            match async_run(ProxyState::Send(conn)).await? {
-                ProxyState::End(conn) => conn,
-                _ => return Err(Http2Error::UnexpectedState),
-            }
+    let server_state = match client_state {
+        ProxyState::End(client_conn) => {
+            set_attr(&client_conn).await;
+            let server_conn = TwoConn::<ResponseLine>::from(client_conn);
+            ProxyState::Receive(server_conn)
+        }
+        ProxyState::NewConnection(conn, info) => {
+            handle_new_connection(conn, info).await?
         }
         _ => return Err(Http2Error::UnexpectedState),
     };
+    let _ = async_run(server_state).await?;
 
+    Ok(())
+}
+
+async fn handle_new_connection(
+    mut conn: TwoConn<RequestLine>,
+    info: ServerInfoJson,
+) -> Result<ProxyState<TwoConn<ResponseLine>>, Http2Error> {
+    let new_info = match ServerInfo::try_from(info) {
+        Ok(info) => info,
+        Err(e) => {
+            conn.send_response
+                .send_reset(Reason::REFUSED_STREAM);
+            return Err(e.into());
+        }
+    };
+
+    let upstream = match connect_h2(&mut conn, &new_info).await {
+        Ok(upstream) => upstream,
+        Err(e) => {
+            conn.send_response
+                .send_reset(Reason::REFUSED_STREAM);
+            return Err(e);
+        }
+    };
+    conn.server_info = new_info;
+    let (mut driver, sender) = upstream;
+    conn.send_request = sender;
+    let client_conn = match conn.write().await? {
+        ProxyState::End(conn) => conn,
+        _ => return Err(Http2Error::UnexpectedState),
+    };
+
+    set_attr(&client_conn).await;
+    let server_conn = TwoConn::<ResponseLine>::from(client_conn);
+    let read_fut = server_conn.read();
+    tokio::pin!(read_fut);
+    let state = tokio::select! {
+        state = &mut read_fut => state?,
+        result = &mut driver => {
+            result?;
+            return Err(Http2Error::Closed);
+        }
+    };
+    Ok(state)
+}
+
+async fn set_attr(req: &TwoConn<RequestLine>) {
     if let Some(path) = req.path.as_ref() {
         let info = ServerInfoJson::from(&req.server_info);
         if let Err(e) = set_h2_attr(path, info, req.h2_pseudo.as_ref()).await {
             error!("h2 set attr| {e}");
         }
     }
-
-    let resp = TwoConn::<ResponseLine>::from(req);
-    let server_state = ProxyState::Receive(resp);
-    let _ = async_run(server_state).await?;
-
-    Ok(())
 }

@@ -1,7 +1,6 @@
 use decompression_plz::MultiDecompressErrorReason;
 use thiserror::Error;
 use tokio::sync::mpsc::error::SendError;
-use two_plz::codec::UserError;
 use two_plz::error::OpError;
 use two_plz::preface::PrefaceError;
 
@@ -14,6 +13,17 @@ pub enum Http2Error {
     Op(#[from] OpError),
     #[error("preface: {0}")]
     Preface(#[from] PrefaceError),
+    #[error(transparent)]
+    Address(#[from] AddressError),
+    #[error(transparent)]
+    ServerEncrypt(#[from] ServerEncryptError),
+    #[error("h2 requires TLS")]
+    H2RequiresTls,
+    #[error("ALPN mismatch: expected {expected}, negotiated {negotiated:?}")]
+    UnexpectedAlpn {
+        expected: &'static str,
+        negotiated: Option<String>,
+    },
     #[error("connection closed before response")]
     Closed,
     #[error("client connection is missing")]
@@ -24,8 +34,6 @@ pub enum Http2Error {
     MissingRequest,
     #[error("stream is missing")]
     MissingStream,
-    #[error("user: {0}")]
-    User(#[from] UserError),
     #[error("decompression: {0}")]
     Decompress(#[from] MultiDecompressErrorReason),
     // Boxed to break the ProxyStateError -> ProtocolError -> Http2Error cycle.
