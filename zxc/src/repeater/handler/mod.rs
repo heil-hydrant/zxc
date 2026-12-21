@@ -21,11 +21,21 @@ use crate::forward_info::ForwardInfo;
 use crate::io::*;
 use crate::proxy::*;
 use crate::repeater::prelude::*;
-use crate::run::boundary::{
-    Buffer, CloseAction, FlushStorage, HandleCommander, NotifyCommander, UiReply
-};
+use crate::repeater::redirect::{self, RedirectError};
+use crate::run::boundary::*;
 
 const SEND_TIMEOUT: Duration = Duration::from_secs(30);
+const MAX_HOPS: usize = 10;
+
+/// Tells the UI which request file to open and where it is sent.
+fn describe(info: &SendInfo, reply: &mut Value) {
+    reply["file"] = json!(info.file);
+    reply["server_info"] = json!(info.server_info);
+    reply["is_h2"] = json!(info.is_h2 == Some(true));
+    if let Some(h2_info) = &info.h2_info {
+        reply["h2_info"] = json!(h2_info);
+    }
+}
 
 // Handler for Repeater side of the PROXY
 #[derive(Buffer, FlushStorage, CloseAction, NotifyCommander)]
@@ -41,24 +51,6 @@ pub struct RepeaterHandler {
 }
 
 impl RepeaterHandler {
-    async fn send_request(
-        &self,
-        info: SendInfo,
-    ) -> Result<Option<BytesMut>, RepeaterError> {
-        match self.establish_conn(info).await? {
-            RepeaterConnState::HandleTcp(conn) => {
-                Ok(handle_http(conn).await?.get_payload())
-            }
-            RepeaterConnState::HandleTls(conn) => {
-                Ok(handle_http(conn).await?.get_payload())
-            }
-            RepeaterConnState::HandleH2(conn) => {
-                Ok(handle_h2(conn).await?.get_payload())
-            }
-            _ => unreachable!(),
-        }
-    }
-
     #[inline(always)]
     pub fn new(
         tls_connector: Arc<TlsConnector>,
@@ -74,6 +66,115 @@ impl RepeaterHandler {
             ws_token: CancellationToken::new(),
             from_commander,
             to_commander,
+        }
+    }
+
+    /// Sends `info` within `deadline`, returning the response size and the
+    /// H2 session the next same-origin hop may reuse.
+    async fn send_within(
+        &self,
+        info: &SendInfo,
+        deadline: Instant,
+        reuse: Option<ReusableH2>,
+    ) -> Result<(usize, Option<ReusableH2>), RepeaterError> {
+        let (data, session) = tokio::time::timeout_at(
+            deadline.into(),
+            self.send_request(info, reuse),
+        )
+        .await
+        .map_err(|_| RepeaterError::SendTimeout)??;
+        Ok((data.map_or(0, |d| d.len()), session))
+    }
+
+    async fn send_request(
+        &self,
+        info: &SendInfo,
+        reuse: Option<ReusableH2>,
+    ) -> Result<(Option<BytesMut>, Option<ReusableH2>), RepeaterError> {
+        ensure_h2_tls(info)?;
+        if info.is_h2 == Some(true)
+            && let Some(reuse) = reuse.filter(|reuse| reuse.matches(info))
+        {
+            match reuse.send(info).await {
+                Ok(result) => return Ok(result),
+                // The peer closed or reset the reused connection before
+                // the request was queued; retry on a fresh connection.
+                Err(ProtocolError::H2(Http2Error::ReuseSend(_))) => {}
+                Err(e) => return Err(e.into()),
+            }
+        }
+
+        match self
+            .establish_conn(info.clone())
+            .await?
+        {
+            RepeaterConnState::HandleTcp(conn) => {
+                Ok((handle_http(conn).await?.get_payload(), None))
+            }
+            RepeaterConnState::HandleTls(conn) => {
+                Ok((handle_http(conn).await?.get_payload(), None))
+            }
+            RepeaterConnState::HandleH2(conn) => {
+                Ok(send_h2(conn, info).await?)
+            }
+            _ => unreachable!(),
+        }
+    }
+
+    /// Follows redirects after a send until the response is final.
+    /// The mode forbids the target, or a limit is reached.
+    /// Each hop is saved under `hops/<n>`; a failed send still describes the
+    /// request it tried.
+    async fn follow_chain(
+        &self,
+        mut info: SendInfo,
+        deadline: Instant,
+        reply: &mut Value,
+        mut session: Option<ReusableH2>,
+    ) {
+        for hop in 1..=MAX_HOPS + 1 {
+            let policy = redirect::Policy::Auto(info.follow);
+            let next = match redirect::prepare_hop(&info, &policy).await {
+                Ok(_) if hop > MAX_HOPS => {
+                    reply["stopped"] = json!("redirect limit reached");
+                    return;
+                }
+                Ok(next) => next,
+                // the last response is not a redirect, or there was none
+                Err(
+                    RedirectError::NotRedirect(_)
+                    | RedirectError::NoResponse(_),
+                ) => return,
+                Err(e) => {
+                    reply["stopped"] = json!(e.to_string());
+                    return;
+                }
+            };
+            // Do not write another hop before checking the limit above.
+            let next = match redirect::write_hop(&info, next).await {
+                Ok(next) => next,
+                Err(e) => {
+                    reply["stopped"] = json!(e.to_string());
+                    return;
+                }
+            };
+            describe(&next, reply);
+            info = next;
+            match self
+                .send_within(&info, deadline, session.take())
+                .await
+            {
+                Ok((size, next_session)) => {
+                    session = next_session;
+                    reply["size"] = json!(size);
+                    reply["hops"] = json!(hop);
+                }
+                Err(e) => {
+                    reply["error"] = json!(e.to_string());
+                    reply["size"] = json!(0);
+                    return;
+                }
+            }
         }
     }
 
@@ -102,9 +203,7 @@ impl RepeaterHandler {
             info.is_h2,
             info.h2_info.is_some()
         );
-        if info.is_h2 == Some(true) && !info.server_info.is_tls() {
-            return Err(RepeaterError::H2RequiresTls);
-        }
+        ensure_h2_tls(&info)?;
         let rconn = RepeaterConn::<ZStream>::try_from(info)?;
         let mut state = RepeaterConnState::EstablishServerConn(rconn);
         loop {
@@ -127,12 +226,13 @@ impl RepeaterHandler {
         msg: RepeaterMsg,
     ) -> Result<Option<String>, RepeaterError> {
         self.reap_finished_ws();
+        use Operation::*;
         let output: Option<Value> = match msg.operation {
             // Forwards `info` and returns the resulting reply.
             //
             // `handle_commander_ui()` already returns a `UiReply`, so the
             // result is returned directly.
-            Operation::Forward(info) => {
+            Forward(info) => {
                 if let UiReply::Reply(_, result) =
                     self.handle_commander_ui(info).await?
                 {
@@ -140,14 +240,14 @@ impl RepeaterHandler {
                 }
                 None
             }
-            Operation::Encode {
+            Encode {
                 codec,
                 data,
             } => {
                 let result = perform_codec_op(true, &codec, data.as_bytes())?;
                 Some(result)
             }
-            Operation::Decode {
+            Decode {
                 codec,
                 data,
             } => {
@@ -156,35 +256,61 @@ impl RepeaterHandler {
             }
 
             // Sends a request and measures the response.
-            Operation::Send(info) => {
+            Send(info) => {
+                let info = redirect::prepare_send(info).await?;
                 let start_time = Instant::now();
+                let deadline = start_time + SEND_TIMEOUT;
 
-                let response_data = tokio::time::timeout(
-                    SEND_TIMEOUT,
-                    self.send_request(info),
-                )
-                .await
-                .map_err(|_| RepeaterError::SendTimeout)??;
+                let (size, h2_session) = self
+                    .send_within(&info, deadline, None)
+                    .await?;
 
-                let size = response_data
-                    .as_ref()
-                    .map(|data| data.len())
-                    .unwrap_or(0);
+                let mut reply = json!({"size": size});
+                describe(&info, &mut reply);
+                if info.follow != FollowMode::Never {
+                    self.follow_chain(info, deadline, &mut reply, h2_session)
+                        .await;
+                }
+                let time = start_time.elapsed().as_millis() as u64;
+                if reply.get("error").is_none() {
+                    reply["time"] = json!(time);
+                }
 
-                let end_time = Instant::now();
-
-                let time = end_time
-                    .duration_since(start_time)
-                    .as_millis();
-
-                trace!("size| {}", size);
+                trace!("size| {}", reply["size"]);
                 trace!("time| {}", time);
 
-                Some(json!({"size" : size, "time": time}))
+                Some(reply)
+            }
+
+            // Builds the redirect target from the current exchange and
+            // sends it.
+            //
+            // A send failure is part of the reply, so the UI can still open
+            // the request that was built.
+            Follow(info) => {
+                // an explicit request, so the follow mode does not apply
+                let next = redirect::build_hop(info, redirect::Policy::Manual)
+                    .await?;
+                let mut reply = json!({});
+                describe(&next, &mut reply);
+
+                let start_time = Instant::now();
+                match self
+                    .send_within(&next, start_time + SEND_TIMEOUT, None)
+                    .await
+                {
+                    Ok((size, _)) => {
+                        reply["size"] = json!(size);
+                        reply["time"] =
+                            json!(start_time.elapsed().as_millis() as u64);
+                    }
+                    Err(e) => reply["error"] = json!(e.to_string()),
+                }
+                Some(reply)
             }
 
             // Establishes a WebSocket repeater session.
-            Operation::WsEstablish(info) => {
+            WsEstablish(info) => {
                 let handle = match self.establish_conn(info).await? {
                     RepeaterConnState::HandleTcp(conn) => {
                         spawn_repeater_ws(
@@ -219,7 +345,7 @@ impl RepeaterHandler {
             // Sends a WebSocket frame to session `id`.
             //
             // `is_bin` selects the binary opcode.
-            Operation::WsSend {
+            WsSend {
                 id,
                 is_bin,
             } => {
@@ -239,7 +365,7 @@ impl RepeaterHandler {
             //
             // The task may already be gone after a server close or task
             // error, so closing an unknown ID is a no-op.
-            Operation::WsClose(id) => {
+            WsClose(id) => {
                 let index = self
                     .ws_handles
                     .iter()
@@ -252,7 +378,7 @@ impl RepeaterHandler {
                 }
                 None
             }
-            Operation::Close => {
+            Close => {
                 trace!("ui close");
                 return Err(UnixSockError::Closed.into());
             }

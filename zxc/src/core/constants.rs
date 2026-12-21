@@ -24,7 +24,6 @@ pub const XATTR_IS_H2: &str = "user.is_h2";
 pub const XATTR_AUTHORITY: &str = "user.authority";
 pub const XATTR_H2_SCHEME: &str = "user.h2_scheme";
 
-#[cfg(target_os = "linux")]
 pub const REQUEST_XATTRS: [&str; 6] = [
     XATTR_HOST,
     XATTR_HTTP,

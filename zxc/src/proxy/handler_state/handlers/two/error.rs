@@ -26,6 +26,8 @@ pub enum Http2Error {
     },
     #[error("connection closed before response")]
     Closed,
+    #[error("h2 reuse send: {0}")]
+    ReuseSend(OpError),
     #[error("client connection is missing")]
     MissingClientConnection,
     #[error("response future is missing")]

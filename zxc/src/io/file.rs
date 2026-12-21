@@ -6,8 +6,6 @@ use thiserror::Error;
 use tokio::fs::{File, OpenOptions};
 use tokio::io::{self, AsyncReadExt, AsyncSeekExt};
 
-#[cfg(target_os = "linux")]
-use crate::core::constants::REQUEST_XATTRS;
 use crate::io::write_and_flush;
 
 #[derive(Debug, Error)]
@@ -81,6 +79,17 @@ pub async fn create_and_write_file(
     Ok(file)
 }
 
+/// Opens an existing file for reading and writing without creating or
+/// truncating it.
+pub async fn open_rw(path: &Path) -> Result<File, FileErrorInfo> {
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
+        .await
+        .map_err(|e| FileErrorInfo::open_fail(path, e))
+}
+
 // Copy a file and preserve the request metadata xattrs.
 //
 // Linux: copy user.host, user.http, user.sni, user.is_h2,
@@ -90,7 +99,6 @@ pub async fn create_and_write_file(
 // fclonefileat/fcopyfile, so no explicit copy is needed.
 //
 // Timestamps and ownership are not copied.
-
 pub async fn copy_with_request_metadata(
     from: impl AsRef<Path>,
     to: impl AsRef<Path>,
@@ -103,6 +111,7 @@ pub async fn copy_with_request_metadata(
 
         #[cfg(target_os = "linux")]
         {
+            use crate::core::constants::REQUEST_XATTRS;
             for name in REQUEST_XATTRS {
                 if let Ok(Some(value)) = xattr::get(&from, name) {
                     let _ = xattr::set(&to, name, &value);
@@ -152,6 +161,7 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::*;
+    use crate::test_support::TestDir;
 
     fn unique_temp_dir() -> PathBuf {
         let nanos = SystemTime::now()
@@ -204,6 +214,29 @@ mod tests {
         }
 
         std::fs::remove_dir_all(&dir)?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_open_rw() -> Result<(), Box<dyn std::error::Error>> {
+        let fixture = TestDir::new("file_open_rw");
+        let path = fixture.path().join("request.req");
+        std::fs::write(&path, "before")?;
+
+        let mut file = open_rw(&path).await?;
+        let mut buf = BytesMut::new();
+        read_file(&mut file, &mut buf).await?;
+        assert_eq!(&buf[..], b"before".as_slice());
+
+        file.seek(SeekFrom::Start(0)).await?;
+        write_and_flush(&mut file, b"after!").await?;
+        assert_eq!(std::fs::read_to_string(&path)?, "after!");
+
+        let missing = fixture.path().join("missing.req");
+        let err = open_rw(&missing)
+            .await
+            .expect_err("missing file");
+        assert!(err.to_string().contains("open"));
         Ok(())
     }
 }

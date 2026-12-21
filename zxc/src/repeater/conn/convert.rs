@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use tokio::net::TcpStream;
 
 use crate::proxy::server_info::address::error::AddressError;
@@ -31,11 +29,12 @@ impl TryFrom<SendInfo> for RepeaterConn<ZStream> {
             server_info,
             is_h2,
             h2_info,
+            follow: _,
         } = info;
         // default update to true if not set in info.update;
         let update = update.unwrap_or(true);
         let is_h2 = is_h2.unwrap_or(false);
-        let path = PathBuf::from(&file);
+        let path = file;
         let server_info = ServerInfo::try_from(server_info)?;
         Ok(RepeaterConn {
             server_info,
@@ -50,6 +49,8 @@ impl TryFrom<SendInfo> for RepeaterConn<ZStream> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
     use crate::forward_info::H2Info;
     use crate::proxy::prelude::*;
@@ -69,6 +70,7 @@ mod tests {
                 Some("example.com:443".to_string()),
                 Some("https".to_string()),
             )),
+            follow: Default::default(),
         };
 
         let conn = RepeaterConn::<ZStream>::try_from(info).unwrap();

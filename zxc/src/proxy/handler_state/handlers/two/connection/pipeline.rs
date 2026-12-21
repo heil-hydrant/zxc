@@ -108,6 +108,7 @@ impl ShouldLog for TwoConn<ResponseLine> {
 }
 
 // MsgToBytes
+// TODO: avoid clone
 impl MsgToBytes for TwoConn<RequestLine> {
     fn msg_to_bytes(&mut self) {
         self.msg_bytes = Some(

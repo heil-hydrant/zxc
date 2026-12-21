@@ -4,7 +4,10 @@ pub fn add_option_vec(
     two: Option<Vec<String>>,
 ) -> Option<Vec<String>> {
     match (one, two) {
-        (Some(a), Some(b)) => Some(a.into_iter().chain(b).collect()),
+        (Some(mut a), Some(b)) => {
+            a.extend(b);
+            Some(a)
+        }
         (Some(a), None) | (None, Some(a)) => Some(a),
         (None, None) => None,
     }

@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use bytes::BytesMut;
+use futures_util::FutureExt;
 use http_plz::{OneRequest, Request};
 use tokio::fs::File;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -104,9 +105,9 @@ where
     type State = RepeaterState<Self>;
 
     async fn read(mut self) -> Result<RepeaterState<Self>, Self::Error> {
-        let mut client_conn = self
+        let client_conn = self
             .client_conn
-            .take()
+            .as_mut()
             .ok_or(Http2Error::MissingClientConnection)?;
         let mut response_future = self
             .response_future
@@ -115,15 +116,26 @@ where
 
         // No tokio::spawn: keep driving the connection while waiting for the
         // single response so flow control and SETTINGS are still processed.
-        let mut response = tokio::select! {
-            response = &mut response_future => {
-                response.map_err(|_| Http2Error::Closed)?
-            }
-            result = &mut client_conn => {
-                result?;
-                return Err(Http2Error::Closed.into());
+        // Prefer a ready response so a connection closing right after the
+        // response does not discard it.
+        let response = tokio::select! {
+            biased;
+            response = &mut response_future => response,
+            result =  client_conn => {
+                // The connection driver may have read the response frames and
+                // then observed EOF in the same poll. Prefer a ready response
+                // over the connection result.
+                match (&mut response_future).now_or_never() {
+                    Some(response) => response,
+                    None => {
+                        result?;
+                        return Err(Http2Error::Closed.into());
+                    }
+                }
             }
         };
+        let mut response =
+            response.map_err(|e| Http2Error::from(e.into_parts().1))?;
 
         decompress(&mut response, &mut self.buf)?;
 
@@ -137,15 +149,31 @@ where
             .pending_request
             .take()
             .ok_or(Http2Error::MissingRequest)?;
-        let stream = self
-            .stream
-            .take()
-            .ok_or(Http2Error::MissingStream)?;
-        let (client_conn, mut send_request) = ClientBuilder::new()
-            .handshake(stream)
-            .await?;
-        let response_future = send_request.send_request(request)?;
+        let reused = self.client_conn.is_some() && self.send_request.is_some();
+        let (client_conn, mut send_request) =
+            match (self.client_conn.take(), self.send_request.take()) {
+                (Some(client_conn), Some(send_request)) => {
+                    (client_conn, send_request)
+                }
+                _ => {
+                    let stream = self
+                        .stream
+                        .take()
+                        .ok_or(Http2Error::MissingStream)?;
+                    ClientBuilder::new()
+                        .handshake(stream)
+                        .await?
+                }
+            };
+        let response_future = match send_request.send_request(request) {
+            Ok(response_future) => response_future,
+            // The reused connection is unusable (GOAWAY, reset, or closed);
+            // let the caller retry on a fresh connection.
+            Err(e) if reused => return Err(Http2Error::ReuseSend(e).into()),
+            Err(e) => return Err(e.into()),
+        };
         self.client_conn = Some(client_conn);
+        self.send_request = Some(send_request);
         self.response_future = Some(response_future);
         trace!("write");
         Ok(RepeaterState::Receive(self))

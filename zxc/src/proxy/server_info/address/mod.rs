@@ -50,14 +50,15 @@ impl Address {
         }
     }
 
-    // `rustls-pki-types` `ServerName` uses the no-std `IpAddr`, so
-    // convert it to `String` for comparison.
-    // https://docs.rs/rustls-pki-types/latest/rustls_pki_types/enum.IpAddr.html
     pub fn is_host_sni_equal(&self, sni: &ServerName) -> bool {
-        let sni = sni.to_str();
-        match self {
-            Address::Socket(addr) => addr.ip().to_string() == sni.as_ref(),
-            Address::Dns((dns, _)) => dns.eq_ignore_ascii_case(sni.as_ref()),
+        match (self, sni) {
+            (Address::Socket(addr), ServerName::IpAddress(ip)) => {
+                std::net::IpAddr::from(*ip) == addr.ip()
+            }
+            (Address::Dns((dns, _)), ServerName::DnsName(name)) => {
+                dns.eq_ignore_ascii_case(name.as_ref())
+            }
+            _ => false,
         }
     }
 

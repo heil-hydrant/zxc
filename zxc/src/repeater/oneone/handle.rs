@@ -1,4 +1,3 @@
-use tokio::fs::OpenOptions;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use super::connection::Roneone;
@@ -13,12 +12,7 @@ pub async fn handle_http<T>(
 where
     T: AsyncWriteExt + AsyncReadExt + Unpin,
 {
-    let file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(&conn.path)
-        .await
-        .map_err(|e| FileErrorInfo::open_fail(&conn.path, e))?;
+    let file = open_rw(&conn.path).await?;
     let one: Roneone<T> = Roneone::from((conn, file));
     let state = RepeaterState::ReadFromFile(one);
     match async_run(state).await? {

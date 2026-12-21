@@ -12,6 +12,7 @@ use crate::forward_info::ForwardInfo;
 use crate::io::*;
 use crate::proxy::server_info::address::error::AddressError;
 use crate::proxy::*;
+use crate::repeater::redirect::RedirectError;
 use crate::repeater::ws::*;
 use crate::run::boundary::UiError;
 
@@ -66,6 +67,10 @@ pub enum RepeaterError {
     InfoLine(#[from] InfoLineError),
     #[error(transparent)]
     StatusCode(#[from] InvalidStatusCode),
+
+    // ----- Redirect -----
+    #[error(transparent)]
+    Redirect(#[from] RedirectError),
 
     // ----- Ws -----
     // send

@@ -40,6 +40,7 @@ tokio-util = { version = "0.7.20", features = ["rt"] }
 toml = "1.2.1"
 tracing = { version = "0.1.44"}
 tracing-subscriber = { version = "0.3.23", features = ["local-time", "env-filter"] }
+url = "2.5"
 webpki-roots = "1.0.12"
 wildcard = "0.3.0"
 x509-parser = "0.18.1"

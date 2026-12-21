@@ -4,7 +4,7 @@ use crate::proxy::prelude::*;
 
 // Sent and received from ui
 #[cfg_attr(test, derive(Default))]
-#[derive(Debug, Serialize, Deserialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
 pub struct ServerInfoJson {
     pub host: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -27,7 +27,6 @@ impl ServerInfoJson {
     }
 }
 
-// Builds the UI and history JSON view of `ServerInfo`.
 impl From<&ServerInfo> for ServerInfoJson {
     fn from(server_info: &ServerInfo) -> Self {
         let host = server_info.address_to_string();

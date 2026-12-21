@@ -48,6 +48,8 @@ pub enum Operation {
     },
     // http
     Send(SendInfo),
+    // send the redirect target of the response next to `file`
+    Follow(SendInfo),
     // ws
     WsEstablish(SendInfo),
     WsSend {
@@ -62,13 +64,25 @@ pub enum Operation {
 }
 
 // http request send info
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct SendInfo {
     pub file: PathBuf,
     pub update: Option<bool>,
     pub server_info: ServerInfoJson,
     pub is_h2: Option<bool>,
     pub h2_info: Option<H2Info>,
+    // redirects that `Send` follows on its own
+    #[serde(default)]
+    pub follow: FollowMode,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FollowMode {
+    #[default]
+    Never,
+    OnSite,
+    Always,
 }
 
 // WebSocket task internal control message
